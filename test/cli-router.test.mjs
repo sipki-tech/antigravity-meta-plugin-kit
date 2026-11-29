@@ -9,13 +9,13 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const META_KIT = join(ROOT, "plugins/antigravity-meta-plugin-kit/scripts/meta-kit.mjs");
 
-test("meta-kit.mjs --help lists all four commands and rejects unknown commands", () => {
+test("meta-kit.mjs --help lists all five commands and rejects unknown commands", () => {
   const help = spawnSync(process.execPath, [META_KIT, "--help"], {
     encoding: "utf8",
     timeout: 10000,
   });
   assert.equal(help.status, 0, help.stderr);
-  for (const cmd of ["create", "lint", "probe", "doctor"]) {
+  for (const cmd of ["create", "lint", "probe", "doctor", "ship"]) {
     assert.match(help.stdout, new RegExp(`\\b${cmd}\\b`));
   }
 

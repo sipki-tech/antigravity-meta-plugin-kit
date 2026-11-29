@@ -44,7 +44,7 @@
 | `meta-rules` | Написать `rules/AGENTS.md` или правила с триггерами, обойти ловушки `globs`, мигрировать мёртвые `workflows/*.md` |
 | `meta-mcp` | Настроить Stdio или Streamable HTTP `mcp_config.json`, `variables[]`, `eager`, `background`, MCP Apps или CLI + `auth.json` |
 | `meta-test` | Построить wire-тесты хуков на `node:test`, тесты манифеста и изолированные пробы `agy -p` |
-| `meta-ship` | Пройти `meta-kit lint --strict`, `agy plugin validate --strict --json`, `marketplace.json` и чеклист Marketplace |
+| `meta-ship` | Запустить `meta-kit ship --strict --scan --draft-prs`, пройти внешние сканеры (`HOL plugin-scanner`), проверить `marketplace.json` и подготовить PR в awesome-каталоги |
 
 ## Slash-команды: `/meta-audit`, `/meta-doctor` и `/meta-scout`
 

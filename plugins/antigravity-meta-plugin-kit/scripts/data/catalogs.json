@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-11-28",
+  "scanners": [
+    {
+      "id": "hol-plugin-scanner",
+      "name": "HOL AI Plugin Scanner",
+      "packageSpec": "plugin-scanner==3.57.0",
+      "binary": "plugin-scanner",
+      "minScore": 75,
+      "runners": ["uvx", "pipx"],
+      "docsUrl": "https://github.com/hashgraph-online/awesome-ai-plugins/blob/main/SCANNER_GUIDE.md",
+      "checksSummary": "SECURITY.md, LICENSE, README.md, zero hardcoded secrets, 40-char SHA-pinned GitHub Actions, .github/dependabot.yml, dependency lockfile, no .env, no eval/shell-injection"
+    }
+  ],
+  "catalogs": [
+    {
+      "id": "awesome-ai-plugins",
+      "name": "Awesome AI Plugins (HOL)",
+      "repo": "hashgraph-online/awesome-ai-plugins",
+      "url": "https://github.com/hashgraph-online/awesome-ai-plugins",
+      "tier": "primary",
+      "files": ["README.md"],
+      "bilingual": ["en"],
+      "ordering": "alphabetical",
+      "appliesWhen": "always",
+      "scannerIds": ["hol-plugin-scanner"],
+      "minScore": 75,
+      "entryFormat": "- [{displayName}]({repository}) - {description}",
+      "rescanHint": "Push fixes to your plugin's default branch, then push an empty commit (`git commit --allow-empty -m \"chore: rescan plugin\"`) to your PR branch to trigger re-scan.",
+      "notes": "Cross-harness catalog (Antigravity, Claude Code, Codex, Gemini) gated by automated HOL Plugin Scanner (>= 75/100). Place alphabetically in the appropriate section of README.md."
+    },
+    {
+      "id": "awesome-antigravity-plugins",
+      "name": "Awesome Antigravity Plugins",
+      "repo": "biTQ-m/awesome-antigravity-plugins",
+      "url": "https://github.com/biTQ-m/awesome-antigravity-plugins",
+      "tier": "primary",
+      "files": ["README.md", "README_CN.md"],
+      "bilingual": ["en", "zh-CN"],
+      "ordering": "section",
+      "scannerIds": [],
+      "minScore": null,
+      "entryFormat": "- **[{displayName}]({repository})** — {description} `{componentTags}`",
+      "rescanHint": null,
+      "notes": "Premier Google Antigravity plugin directory. Update BOTH README.md (English) and README_CN.md (Simplified Chinese) in the matching category section, ending with backtick component tags."
+    },
+    {
+      "id": "awesome-antigravity",
+      "name": "Awesome Antigravity",
+      "repo": "MichaelZelbel/awesome-antigravity",
+      "url": "https://github.com/MichaelZelbel/awesome-antigravity",
+      "tier": "primary",
+      "files": ["README.md"],
+      "bilingual": ["en"],
+      "ordering": "section",
+      "scannerIds": [],
+      "minScore": null,
+      "entryFormat": "- [{repoSlug}]({repository}) - {description} ({surfaceTags})",
+      "rescanHint": null,
+      "notes": "Curated Antigravity IDE/CLI extensions, skills, workflows, and tools. Use owner/repo as link text and end with surface badges such as (`CLI` `IDE`)."
+    },
+    {
+      "id": "awesome-antigravity-skills",
+      "name": "Awesome Antigravity Skills",
+      "repo": "LichAmnesia/awesome-antigravity-skills",
+      "url": "https://github.com/LichAmnesia/awesome-antigravity-skills",
+      "tier": "specialized",
+      "files": ["README.md"],
+      "bilingual": ["en"],
+      "ordering": "section",
+      "scannerIds": [],
+      "minScore": null,
+      "entryFormat": "- [{displayName}]({repository}) - {description}",
+      "rescanHint": null,
+      "notes": "Specialized catalog for reusable Google Antigravity Agent Skills and skill packs."
+    },
+    {
+      "id": "awesome-antigravity-cli",
+      "name": "Awesome Antigravity CLI",
+      "repo": "delfinadap/awesome-antigravity-cli",
+      "url": "https://github.com/delfinadap/awesome-antigravity-cli",
+      "tier": "specialized",
+      "files": ["README.md"],
+      "bilingual": ["en"],
+      "ordering": "section",
+      "scannerIds": [],
+      "minScore": null,
+      "entryFormat": "- [{displayName}]({repository}) - {description}",
+      "rescanHint": null,
+      "notes": "Specialized catalog for Antigravity CLI (`agy`) tools, hooks, skills, and subagent integrations."
+    }
+  ]
+}

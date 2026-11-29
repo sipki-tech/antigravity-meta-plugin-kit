@@ -4,6 +4,55 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/).
 
+## [0.7.0] — 2026-11-28
+
+Catalog-ready shipping, supply-chain security pre-flight, and Day-1 `100/100`
+scaffold hygiene.
+
+### Added
+
+- **New unified CLI command `meta-kit ship` (`scripts/ship.mjs`, `scripts/lib/ship.mjs`)**:
+  - Offline zero-dependency release & supply-chain hygiene pre-flight: runs
+    `meta-kit lint --strict`, checks `LICENSE`, `README.md`, `SECURITY.md`,
+    `.github/dependabot.yml` (`github-actions` + `npm`), dependency lockfiles,
+    40-char commit SHA pinning for third-party GitHub Actions, absence of
+    `permissions: write-all` / unsafe `pull_request_target` checkouts, absence
+    of `.env` files, `eval()`/`new Function()`, hardcoded secrets / external
+    scanner tripwire literals, Marketplace metadata completeness, and optional
+    local `agy plugin validate --strict --json`.
+  - **External catalog scanner runner (`--scan`)**: auto-detects `uvx` or
+    `pipx` and runs pinned external catalog scanners (`plugin-scanner==3.57.0`
+    from HOL `awesome-ai-plugins`, `min_score: 75`) locally before pushing or
+    opening PRs.
+  - **Curated catalog registry (`scripts/data/catalogs.json`) & PR draft
+    generator (`--catalogs`, `--draft-prs`)**: ships verified metadata, gates,
+    and format-exact Markdown entry renderers for
+    `hashgraph-online/awesome-ai-plugins`, `biTQ-m/awesome-antigravity-plugins`
+    (EN + `README_CN.md`), `MichaelZelbel/awesome-antigravity`,
+    `LichAmnesia/awesome-antigravity-skills`, and
+    `delfinadap/awesome-antigravity-cli`.
+- **Day-1 `100/100` scaffold templates (`meta-kit create`)**: newly scaffolded
+  plugin repositories now include `LICENSE`, `SECURITY.md`,
+  `.github/dependabot.yml`, zero-dep `package-lock.json`, and 40-char
+  SHA-pinned `.github/workflows/ci.yml` (`permissions: contents: read`,
+  `persist-credentials: false`) with scanner-safe test fixtures.
+- **Test coverage (`test/ship.test.mjs`)**: verifies catalog registry schema,
+  offline hygiene checks, SHA-pinning / secret / `.env` / `eval` / lockfile
+  detection, PR draft formatting, and clean pre-flight on both own repository
+  and freshly scaffolded plugins.
+
+### Changed
+
+- **Upgraded `meta-ship` skill**: encodes the full `meta-kit ship --strict
+  --scan --draft-prs --json` pre-flight loop, external scanner remediation, and
+  interactive user-confirmed awesome-list PR workflow.
+- **CI (`.github/workflows/ci.yml`)**: added `meta-kit ship --strict --skip-agy`
+  offline pre-flight gate alongside strict lint, doctor smoke, and 7-profile
+  scaffold matrix.
+- **Docs**: updated `README.md` / `README.ru.md`, `plugins/antigravity-meta-plugin-kit/README.md`,
+  `docs/guides/shipping.md` / `shipping.ru.md`, and `docs/guides/using-the-plugin.md` /
+  `using-the-plugin.ru.md` in strict EN/RU lockstep.
+
 ## [0.6.0] — 2026-11-26
 
 Complete recalibration to **Google Antigravity `agy 1.5.17+`** (and

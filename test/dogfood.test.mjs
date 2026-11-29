@@ -23,11 +23,12 @@ test("own payload lints strictly clean: 0 FAILs, 0 warnings, 0 notes", () => {
   assert.equal(result.strictPass, true);
 });
 
-test("bundled dev-tool scripts (meta-kit, create, lint, probe, doctor) ship in the payload and run", () => {
+test("bundled dev-tool scripts (meta-kit, create, lint, probe, doctor, ship) ship in the payload and run", () => {
   const scripts = join(OWN_PAYLOAD, "scripts");
-  for (const f of ["meta-kit.mjs", "create.mjs", "lint.mjs", "probe.mjs", "doctor.mjs"]) {
+  for (const f of ["meta-kit.mjs", "create.mjs", "lint.mjs", "probe.mjs", "doctor.mjs", "ship.mjs"]) {
     assert.ok(existsSync(join(scripts, f)), `scripts/${f} missing`);
   }
+  assert.ok(existsSync(join(scripts, "data", "catalogs.json")), "scripts/data/catalogs.json missing");
 
   const lint = spawnSync(
     process.execPath,

@@ -27,6 +27,8 @@ jobs:
         run: npm test
       - name: Self-lint (strict) via meta-kit CLI
         run: node plugins/antigravity-meta-plugin-kit/scripts/meta-kit.mjs lint --strict .
+      - name: Ship pre-flight (strict offline) via meta-kit CLI
+        run: node plugins/antigravity-meta-plugin-kit/scripts/meta-kit.mjs ship --strict --skip-agy .
       - name: Doctor smoke (isolated empty home)
         run: |
           tmp="$(mktemp -d)"

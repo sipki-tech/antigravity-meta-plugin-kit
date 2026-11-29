@@ -34,6 +34,7 @@ meta-kit create my-plugin --with-agents
 meta-kit lint --strict my-plugin
 meta-kit doctor --workspace .
 meta-kit probe --fast
+meta-kit ship my-plugin --strict --scan --draft-prs
 ```
 
 Full bilingual documentation (EN/RU) and trap registry:

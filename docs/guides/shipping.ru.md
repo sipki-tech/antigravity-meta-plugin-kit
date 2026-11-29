@@ -29,20 +29,52 @@ agy plugin install my-plugin@my-marketplace
 
 ## Предрелизный чеклист
 
+Запустите единый предрелизный гейт (офлайн-гигиена + `meta-kit lint --strict` +
+локальный `agy plugin validate --strict` + опциональные внешние сканеры каталогов):
+
+```bash
+meta-kit ship . --strict --scan --draft-prs
+```
+
 Перед созданием тега релиза проверьте каждый пункт:
 
 - [ ] `npm test` проходит чисто на Node >= 20.
-- [ ] `lint.mjs --strict .` завершается с кодом `0`, 0 ошибок и 0 предупреждений.
-- [ ] `agy plugin validate --strict --json plugins/<name>` завершается с кодом
-      `0` и `"findings": []`.
+- [ ] `meta-kit ship . --strict --scan` завершается с кодом `0`, 0 предупреждений
+      и проходным баллом внешних сканеров (цель — `100/100`).
+- [ ] Закоммичены `LICENSE`, корневой `README.md`, `README.md` внутри плагина,
+      `SECURITY.md`, `.github/dependabot.yml` и `package-lock.json`.
+- [ ] Все сторонние GitHub Actions в `.github/workflows/*.yml` прибиты к полным
+      40-символьным commit SHA с явным `permissions: { contents: read }`.
 - [ ] `plugin.json` — строгий JSON (без комментариев JSONC и висячих запятых),
-      валидный SemVer `version`, строгий kebab-case `name`, ноль неизвестных полей.
+      валидный SemVer `version`, строгий kebab-case `name`, ноль неизвестных полей
+      и незаменённых `TODO`.
 - [ ] `logo` указывает на реальный квадратный файл (`>=128×128`, ~10%
       прозрачных полей, не внутри папки с точкой).
-- [ ] Ноль захардкоженных секретов в `mcp_config.json`, скриптах и тестах.
+- [ ] Ноль файлов `.env`, вызовов `eval()` и захардкоженных секретов / похожих на
+      токены литералов в `mcp_config.json`, скриптах, доках и тестах.
 - [ ] Нет навязчивых глобальных `Stop`-хуков и раздутых always-on правил
       (>150 строк), мешающих чужим воркспейсам.
 - [ ] Пройдена живая проверка в изолированном `/tmp` через `agy -p ... --add-dir`.
+
+## Внешние сканеры безопасности и каталоги сообщества
+
+`meta-kit ship` включает курируемый реестр (`scripts/data/catalogs.json`)
+активных awesome-списков Antigravity / AI-плагинов и их автоматических гейтов:
+
+- **`meta-kit ship --catalogs`** — выводит все зарегистрированные каталоги,
+  целевые файлы, форматы строк и гейты сканеров (`hashgraph-online/awesome-ai-plugins`,
+  `biTQ-m/awesome-antigravity-plugins`, `MichaelZelbel/awesome-antigravity`,
+  `LichAmnesia/awesome-antigravity-skills`, `delfinadap/awesome-antigravity-cli`).
+- **`meta-kit ship . --scan`** — автоматически находит `uvx` или `pipx` и
+  прогоняет внешние сканеры каталогов (например, `plugin-scanner==3.57.0` из HOL
+  `awesome-ai-plugins`, порог `75/100`) локально **до** пуша и открытия PR.
+- **`meta-kit ship . --draft-prs`** — читает `plugin.json` и компоненты плагина
+  и печатает готовые Markdown-строки точно под формат каждого подходящего каталога
+  (только чтение — сам внешние PR не открывает).
+
+Репозитории из `meta-kit create` сразу с первого дня имеют гигиену уровня `100/100`
+(`LICENSE`, `SECURITY.md`, `.github/dependabot.yml`, `package-lock.json`,
+SHA-pinning в CI и безопасные фикстуры в тестах).
 
 ## Требования Antigravity Marketplace
 

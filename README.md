@@ -43,7 +43,7 @@ flowchart LR
   Create["1. meta-kit create\n7 profiles + tests + CI"] --> Author["2. Author in Antigravity\n11 skills + 3 subagents"]
   Author --> Verify["3. Verify offline & live\nlint --strict + agy validate + npm test"]
   Verify --> Doctor["4. meta-kit doctor\nCollisions, traps, 24KB / 20k caps"]
-  Doctor --> Ship["5. agy plugin install\nGitHub / Marketplace"]
+  Doctor --> Ship["5. meta-kit ship --scan --draft-prs\n100/100 pre-flight + awesome PRs"]
   Ship -. "After any agy update" .-> Probe["meta-kit probe --fast / --live\n13 contract checks"]
 ```
 
@@ -126,22 +126,26 @@ my-plugin/
 │   ├── auth.json + scripts/cli.mjs                      # --with-cli (Google Workspace pattern)
 │   └── mcp_config.json                                  # omitted with --minimal
 ├── test/                         # node:test suites (hook.test.mjs + manifest.test.mjs + cli.test.mjs)
+├── LICENSE + SECURITY.md + package-lock.json   # Day-1 100/100 catalog scanner hygiene
 ├── README.md
-└── .github/workflows/ci.yml      # Node 20/22 × ubuntu/macos + agy plugin validate --strict
+└── .github/
+    ├── dependabot.yml            # weekly updates for github-actions & npm
+    └── workflows/ci.yml          # SHA-pinned Node 20/22 × ubuntu/macos + agy plugin validate --strict
 ```
 
 </details>
 
 ## Unified CLI (`meta-kit`)
 
-All four commands live behind `scripts/meta-kit.mjs` (direct `create.mjs`, `lint.mjs`, `doctor.mjs`, and `probe.mjs` scripts remain 100% compatible):
+All five commands live behind `scripts/meta-kit.mjs` (direct `create.mjs`, `lint.mjs`, `doctor.mjs`, `probe.mjs`, and `ship.mjs` scripts remain 100% compatible):
 
 | Command | Purpose | Key flags |
 |---|---|---|
-| `meta-kit create <name>` | Scaffold a tested, zero-warning plugin repo | `--minimal`, `--with-agents`, `--with-sidecar`, `--with-cli`, `--manifest-layout`, `--dir`, `--dry-run` |
+| `meta-kit create <name>` | Scaffold a tested, 100/100 scanner-ready plugin repo | `--minimal`, `--with-agents`, `--with-sidecar`, `--with-cli`, `--manifest-layout`, `--dir`, `--dry-run` |
 | `meta-kit lint <target>` | Offline strict lint for plugins **and** `marketplace.json` | `--strict`, `--json`, `--all` |
 | `meta-kit doctor` | Read-only audit of `~/.gemini/config/` & `.agents/` (collisions, symlinks, traps, 24 KB / 20k caps) | `--workspace <dir>`, `--home <dir>`, `--strict`, `--json` |
 | `meta-kit probe` | Verify your installed `agy` binary against 9 fast + 4 live contracts in `/tmp` | `--fast` (~2s), `--live`, `--model <id>`, `--json` |
+| `meta-kit ship [target]` | Pre-flight security/hygiene gate, external scanners (`HOL plugin-scanner`), and awesome-list PR drafts | `--strict`, `--scan`, `--catalogs`, `--draft-prs`, `--skip-agy`, `--json` |
 
 <details>
 <summary><strong>Sample output: <code>meta-kit probe --fast</code> &amp; <code>meta-kit doctor</code></strong></summary>
@@ -258,7 +262,7 @@ Eleven bilingual guides (English & Russian) plus the provenance-tagged trap regi
 | [Rules & workflows](docs/guides/rules-workflows.md) · [RU](docs/guides/rules-workflows.ru.md) | `rules/AGENTS.md`, 4 triggers, `globs` pitfalls, 24 KB / 20k budgets, migrating dead `workflows/` to skills |
 | [MCP servers](docs/guides/mcp.md) · [RU](docs/guides/mcp.ru.md) | Streamable HTTP vs Stdio, variable matrix, `eager`, `background`, MCP Apps, CLI + `auth.json` alternative |
 | [Testing](docs/guides/testing.md) · [RU](docs/guides/testing.ru.md) | zero-dep `node:test`, hook e2e wire tests, `agy plugin validate --strict --json`, isolated `agy -p` smoke |
-| [Shipping](docs/guides/shipping.md) · [RU](docs/guides/shipping.ru.md) | native `agy plugin install`, Marketplace pre-flight, `marketplace.json` `sha256`, offline CI |
+| [Shipping](docs/guides/shipping.md) · [RU](docs/guides/shipping.ru.md) | native `agy plugin install`, `meta-kit ship --scan --draft-prs`, external scanners, community catalogs, `marketplace.json` `sha256` |
 | [Researching Antigravity](docs/guides/researching-antigravity.md) · [RU](docs/guides/researching-antigravity.ru.md) | builtin docs, 2 Go binaries, `meta-kit probe --fast/--live`, repeatable post-update pipeline |
 
 ## FAQ
@@ -278,8 +282,9 @@ Live probes on `agy 1.5.17 / 1.5.18` show `pro` resolves to `gemini-4-hydrogen-t
 ## Development
 
 ```bash
-npm test                                               # 60 tests (0 skipped), incl. EN/RU parity & asset link checks
+npm test                                               # zero-dep node:test suite, incl. EN/RU parity & ship pre-flight
 npm run lint                                           # strict self-lint
+npm run ship                                           # strict pre-flight hygiene & agy validate
 npm run probe                                          # 9 fast validator contracts
 npm run doctor                                         # local read-only environment audit
 agy plugin validate --strict --json plugins/antigravity-meta-plugin-kit

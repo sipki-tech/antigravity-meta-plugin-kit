@@ -43,7 +43,7 @@ flowchart LR
   Create["1. meta-kit create\n7 профилей + тесты + CI"] --> Author["2. Разработка в Antigravity\n11 скиллов + 3 субагента"]
   Author --> Verify["3. Офлайн и локальная проверка\nlint --strict + agy validate + npm test"]
   Verify --> Doctor["4. meta-kit doctor\nКоллизии, ловушки, лимиты 24 КБ / 20k"]
-  Doctor --> Ship["5. agy plugin install\nGitHub / Marketplace"]
+  Doctor --> Ship["5. meta-kit ship --scan --draft-prs\n100/100 pre-flight + awesome PR"]
   Ship -. "После обновления agy" .-> Probe["meta-kit probe --fast / --live\n13 проверок контрактов"]
 ```
 
@@ -126,22 +126,26 @@ my-plugin/
 │   ├── auth.json + scripts/cli.mjs                      # --with-cli (паттерн Google Workspace)
 │   └── mcp_config.json                                  # без него в --minimal
 ├── test/                         # тесты node:test (hook.test.mjs + manifest.test.mjs + cli.test.mjs)
+├── LICENSE + SECURITY.md + package-lock.json   # Day-1 гигиена 100/100 для внешних сканеров
 ├── README.md
-└── .github/workflows/ci.yml      # Node 20/22 × ubuntu/macos + agy plugin validate --strict
+└── .github/
+    ├── dependabot.yml            # еженедельные обновления github-actions и npm
+    └── workflows/ci.yml          # SHA-pinned Node 20/22 × ubuntu/macos + agy plugin validate --strict
 ```
 
 </details>
 
 ## Единый CLI (`meta-kit`)
 
-Все четыре команды объединены в `scripts/meta-kit.mjs` (прямые скрипты `create.mjs`, `lint.mjs`, `doctor.mjs` и `probe.mjs` остаются на 100% совместимыми):
+Все пять команд объединены в `scripts/meta-kit.mjs` (прямые скрипты `create.mjs`, `lint.mjs`, `doctor.mjs`, `probe.mjs` и `ship.mjs` остаются на 100% совместимыми):
 
 | Команда | Назначение | Основные флаги |
 |---|---|---|
-| `meta-kit create <name>` | Генерация готового репозитория плагина | `--minimal`, `--with-agents`, `--with-sidecar`, `--with-cli`, `--manifest-layout`, `--dir`, `--dry-run` |
+| `meta-kit create <name>` | Генерация готового 100/100 репозитория плагина | `--minimal`, `--with-agents`, `--with-sidecar`, `--with-cli`, `--manifest-layout`, `--dir`, `--dry-run` |
 | `meta-kit lint <target>` | Офлайн строгий линт плагинов **и** `marketplace.json` | `--strict`, `--json`, `--all` |
 | `meta-kit doctor` | Read-only аудит `~/.gemini/config/` и `.agents/` (коллизии, симлинки, ловушки, лимиты 24 КБ / 20k) | `--workspace <dir>`, `--home <dir>`, `--strict`, `--json` |
 | `meta-kit probe` | Проверка локального `agy` по 9 быстрым + 4 живым контрактам в `/tmp` | `--fast` (~2с), `--live`, `--model <id>`, `--json` |
+| `meta-kit ship [target]` | Предрелизный гейт безопасности/гигиены, внешние сканеры (`HOL plugin-scanner`) и черновики PR в каталоги | `--strict`, `--scan`, `--catalogs`, `--draft-prs`, `--skip-agy`, `--json` |
 
 <details>
 <summary><strong>Примеры вывода: <code>meta-kit probe --fast</code> и <code>meta-kit doctor</code></strong></summary>
@@ -258,7 +262,7 @@ always_on rules budget: ~168/20000 tokens (669 B across 1 file(s))
 | [Правила и воркфлоу](docs/guides/rules-workflows.md) · [RU](docs/guides/rules-workflows.ru.md) | `rules/AGENTS.md`, 4 триггера, ловушки `globs`, бюджеты 24 КБ / 20k, миграция мёртвых `workflows/` в скиллы |
 | [MCP-серверы](docs/guides/mcp.md) · [RU](docs/guides/mcp.ru.md) | Streamable HTTP vs Stdio, матрица переменных, `eager`, `background`, MCP Apps, альтернатива CLI + `auth.json` |
 | [Тестирование](docs/guides/testing.md) · [RU](docs/guides/testing.ru.md) | zero-dep `node:test`, e2e-тесты хуков, `agy plugin validate --strict --json`, изолированный `agy -p` smoke |
-| [Релиз](docs/guides/shipping.md) · [RU](docs/guides/shipping.ru.md) | нативный `agy plugin install`, pre-flight Marketplace, `marketplace.json` `sha256`, офлайн-CI |
+| [Релиз](docs/guides/shipping.md) · [RU](docs/guides/shipping.ru.md) | нативный `agy plugin install`, `meta-kit ship --scan --draft-prs`, внешние сканеры, каталоги сообщества, `marketplace.json` `sha256` |
 | [Исследование Antigravity](docs/guides/researching-antigravity.md) · [RU](docs/guides/researching-antigravity.ru.md) | встроенные доки, 2 Go-бинарника, `meta-kit probe --fast/--live`, повторяемый пайплайн |
 
 ## FAQ
@@ -278,8 +282,9 @@ always_on rules budget: ~168/20000 tokens (669 B across 1 file(s))
 ## Разработка
 
 ```bash
-npm test                                               # 60 тестов (0 skipped), включая паритет EN/RU и проверку ссылок/SVG
+npm test                                               # zero-dep тесты node:test, включая паритет EN/RU и ship pre-flight
 npm run lint                                           # строгий самолинт
+npm run ship                                           # строгий pre-flight гигиены и agy validate
 npm run probe                                          # 9 быстрых валидаторных контрактов
 npm run doctor                                         # локальный read-only аудит среды
 agy plugin validate --strict --json plugins/antigravity-meta-plugin-kit

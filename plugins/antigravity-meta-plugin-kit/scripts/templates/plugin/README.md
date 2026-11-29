@@ -41,7 +41,7 @@ Manage natively: `agy plugin list`, `agy plugin disable {{name}}`,
 |---|---|
 | Plugin payload | `plugins/{{name}}/` |
 | Zero-dependency tests (`node:test`) | `test/` |
-| CI workflow | `.github/workflows/ci.yml` |
+| CI & supply-chain hygiene | `.github/workflows/ci.yml`, `.github/dependabot.yml`, `SECURITY.md` |
 
 ## Development & Verification
 
@@ -50,11 +50,13 @@ npm test                                                  # unit & wire tests
 agy plugin validate --strict --json plugins/{{name}}      # official Antigravity validator
 ```
 
-To run offline strict checks (runtime blind spots beyond `agy plugin validate`)
-and local environment diagnostics via `antigravity-meta-plugin-kit`:
+To run offline strict checks, local diagnostics, and catalog-readiness pre-flight
+(including external security scanners & awesome-list submission drafts) via
+`antigravity-meta-plugin-kit`:
 
 ```bash
 KIT=~/.gemini/config/plugins/antigravity-meta-plugin-kit
 node "$KIT/scripts/meta-kit.mjs" lint --strict .
 node "$KIT/scripts/meta-kit.mjs" doctor --workspace .
+node "$KIT/scripts/meta-kit.mjs" ship . --strict --scan --draft-prs
 ```

@@ -29,20 +29,52 @@ symlinks or FIFOs, and stores enablement under `~/.gemini/config/config.json`.
 
 ## Pre-flight release checklist
 
+Run the unified pre-flight gate (offline hygiene + `meta-kit lint --strict` +
+local `agy plugin validate --strict` + optional external catalog scanners):
+
+```bash
+meta-kit ship . --strict --scan --draft-prs
+```
+
 Before tagging a release, verify every item:
 
 - [ ] `npm test` passes cleanly on Node >= 20.
-- [ ] `lint.mjs --strict .` exits `0` with 0 errors and 0 warnings.
-- [ ] `agy plugin validate --strict --json plugins/<name>` exits `0` with
-      `"findings": []`.
+- [ ] `meta-kit ship . --strict --scan` exits `0` with 0 warnings and passing
+      external scanner scores (target `100/100`).
+- [ ] `LICENSE`, root `README.md`, payload `README.md`, `SECURITY.md`,
+      `.github/dependabot.yml`, and `package-lock.json` are committed.
+- [ ] All third-party GitHub Actions in `.github/workflows/*.yml` are pinned to
+      full 40-character commit SHAs with explicit `permissions: { contents: read }`.
 - [ ] `plugin.json` is strict JSON (no JSONC comments or trailing commas),
-      valid SemVer `version`, strict kebab-case `name`, and zero unknown keys.
+      valid SemVer `version`, strict kebab-case `name`, and zero unknown keys or
+      `TODO` placeholders.
 - [ ] `logo` points to a real square asset (`>=128×128`, ~10% transparent
       padding, not inside a dot-prefixed directory).
-- [ ] Zero hardcoded secrets in `mcp_config.json`, scripts, or tests.
+- [ ] Zero `.env` files, `eval()` calls, or hardcoded secrets / token-like
+      literals in `mcp_config.json`, scripts, docs, or tests.
 - [ ] No intrusive global `Stop` hooks or bloated always-on rules (>150 lines)
       that penalize unrelated workspaces.
 - [ ] Verified in an isolated `/tmp` workspace via `agy -p ... --add-dir`.
+
+## External security scanners & community catalogs
+
+`meta-kit ship` ships a curated registry (`scripts/data/catalogs.json`) of
+active Antigravity / AI-plugin awesome lists and their automated gates:
+
+- **`meta-kit ship --catalogs`** — prints all registered catalogs, required
+  files, formatting rules, and scanner gates (`hashgraph-online/awesome-ai-plugins`,
+  `biTQ-m/awesome-antigravity-plugins`, `MichaelZelbel/awesome-antigravity`,
+  `LichAmnesia/awesome-antigravity-skills`, `delfinadap/awesome-antigravity-cli`).
+- **`meta-kit ship . --scan`** — auto-detects `uvx` or `pipx` and runs pinned
+  external catalog scanners (such as `plugin-scanner==3.57.0` from HOL
+  `awesome-ai-plugins`, `min_score: 75`) locally **before** you push or open a PR.
+- **`meta-kit ship . --draft-prs`** — reads your `plugin.json` and plugin
+  components and renders format-exact Markdown lines for every matching catalog
+  (read-only — never opens external PRs automatically).
+
+Repos scaffolded by `meta-kit create` ship with Day-1 `100/100` scanner hygiene
+out of the box (`LICENSE`, `SECURITY.md`, `.github/dependabot.yml`,
+`package-lock.json`, SHA-pinned CI actions, and scanner-safe test fixtures).
 
 ## Antigravity Marketplace requirements
 

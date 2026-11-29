@@ -44,7 +44,7 @@ explicitly via `/<skill-name>`:
 | `meta-rules` | Author `rules/AGENTS.md` or triggered rules, avoid `globs` traps, or migrate dead `workflows/*.md` |
 | `meta-mcp` | Configure Stdio or Streamable HTTP `mcp_config.json`, `variables[]`, `eager`, `background`, MCP Apps, or CLI + `auth.json` |
 | `meta-test` | Build `node:test` hook wire tests, manifest tests, and isolated `agy -p` smoke tests |
-| `meta-ship` | Pass `meta-kit lint --strict`, `agy plugin validate --strict --json`, `marketplace.json`, and Marketplace pre-flight checks |
+| `meta-ship` | Run `meta-kit ship --strict --scan --draft-prs`, pass external security scanners (`HOL plugin-scanner`), validate `marketplace.json`, and prepare curated awesome-list PRs |
 
 ## Slash-only commands: `/meta-audit`, `/meta-doctor`, and `/meta-scout`
 

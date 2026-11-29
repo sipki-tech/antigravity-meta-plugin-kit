@@ -25,7 +25,7 @@ const TEXT_EXTS = new Set([
   ".txt",
   ".sh",
 ]);
-const TEXT_NAMES = new Set(["_gitignore", "_package.json"]);
+const TEXT_NAMES = new Set(["_gitignore", "_package.json", "_package-lock.json", "LICENSE"]);
 
 export function validatePluginName(name) {
   if (!name) return "plugin name is required";
@@ -65,6 +65,7 @@ export function requireTemplates(templatesDir = TEMPLATES_DIR) {
 const RENAMES = {
   _gitignore: ".gitignore",
   "_package.json": "package.json",
+  "_package-lock.json": "package-lock.json",
 };
 
 function isTextTemplate(filename) {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Unified CLI router for antigravity-meta-plugin-kit:
-//   meta-kit <create|lint|probe|doctor> [args...]
-// Keeps direct scripts/{create,lint,probe,doctor}.mjs 100% compatible.
+//   meta-kit <create|lint|probe|doctor|ship> [args...]
+// Keeps direct scripts/{create,lint,probe,doctor,ship}.mjs 100% compatible.
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,6 +13,7 @@ const COMMANDS = {
   lint: "lint.mjs",
   probe: "probe.mjs",
   doctor: "doctor.mjs",
+  ship: "ship.mjs",
 };
 
 const HELP = `usage: meta-kit <command> [args...]
@@ -21,6 +22,7 @@ const HELP = `usage: meta-kit <command> [args...]
   lint <target> [flags]      offline strict linter (plugins & marketplace.json)
   probe [--fast|--live]      check local \`agy\` binary for contract drift
   doctor [--workspace <dir>] read-only diagnostics of installed plugins & rules
+  ship [target] [flags]      pre-flight security/hygiene gate, external scanners & catalog PR drafts
 
 Run \`meta-kit <command> --help\` for command-specific options.`;
 

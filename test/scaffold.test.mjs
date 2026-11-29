@@ -42,8 +42,12 @@ test("scaffold default profile creates expected native Antigravity structure", (
   const { targetDir } = scaffold({ name: "demo-plugin", parentDir: freshDir() });
   const expected = [
     "package.json",
+    "package-lock.json",
+    "LICENSE",
+    "SECURITY.md",
     ".gitignore",
     "README.md",
+    ".github/dependabot.yml",
     ".github/workflows/ci.yml",
     "plugins/demo-plugin/plugin.json",
     "plugins/demo-plugin/assets/logo.svg",
