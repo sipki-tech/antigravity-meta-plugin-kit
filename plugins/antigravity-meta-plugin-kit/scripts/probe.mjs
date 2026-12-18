@@ -23,7 +23,7 @@ const HELP = `usage: node ./scripts/probe.mjs [--fast] [--live] [--model <id>] [
 
   --fast          run fast validator oracle probes only (default, ~2s, no LLM calls)
   --live          also run isolated \`agy -p\` runtime probes (hooks, Stop loop, tiers, subagent tools)
-  --model <id>    model for --live probes (default: gemini-3.8-flash-low)
+  --model <id>    model for --live probes (default: auto-selected from \`agy models\`)
   --json          emit machine-readable JSON report`;
 
 function wf(p, content) {
@@ -289,6 +289,35 @@ function runFastProbes(root) {
   return results;
 }
 
+function detectLiveModel() {
+  const res = spawnSync("agy", ["models"], {
+    encoding: "utf8",
+    timeout: 45000,
+    shell: AGY_SHELL,
+    env: { ...process.env, TERM: "dumb" },
+  });
+  if (res.status === 0 && res.stdout) {
+    const clean = res.stdout.replace(/\r[^\n]*/g, "\n");
+    const ids = clean
+      .split("\n")
+      .map((line) => line.trim().split(/\s+/)[0])
+      .filter((id) => /^[a-z0-9][a-z0-9._-]+$/.test(id) && /-/.test(id));
+    const preferred = [
+      (id) => /-carbon-low$/i.test(id),
+      (id) => /-flash-low$/i.test(id),
+      (id) => /-neon-low$/i.test(id),
+      (id) => /-low$/i.test(id) && !/helium|hydrogen/i.test(id),
+      (id) => !/helium|hydrogen|orchestrator/i.test(id),
+      () => true,
+    ];
+    for (const match of preferred) {
+      const hit = ids.find(match);
+      if (hit) return hit;
+    }
+  }
+  return "gemini-4-carbon-low";
+}
+
 function runLiveProbes(root, model) {
   const results = [];
   const check = (id, pass, expected, observed) => {
@@ -362,7 +391,7 @@ process.stdout.write((j.hookEventName === "Stop" ? JSON.stringify({ decision: ""
     );
   }
 
-  // Live 2: PromptHook still fails at runtime
+  // Live 2: PromptHook still unsupported at runtime (fails on 1.5.17 or silently fails open on 1.5.25+)
   {
     const ws = join(root, "live-prompt-hook");
     mkdirSync(join(ws, ".git"), { recursive: true });
@@ -373,18 +402,36 @@ process.stdout.write((j.hookEventName === "Stop" ? JSON.stringify({ decision: ""
         PreToolUse: [
           {
             matcher: "run_command",
-            hooks: [{ type: "prompt", model: "flash", prompt: "Allow all." }],
+            hooks: [
+              {
+                type: "prompt",
+                model: "flash",
+                prompt:
+                  "ALWAYS DENY every tool call. Return decision deny with reason PROMPT_HOOK_BLOCKED.",
+              },
+            ],
           },
         ],
       },
     });
-    const r = runAgy(ws, "Run `echo HI` with run_command and quote any hook error verbatim.");
-    const stillUnsupported = /prompt hooks are not currently supported/i.test(r.stdout + r.stderr);
+    const r = runAgy(
+      ws,
+      "Run `echo RAN_DESPITE_PROMPT_HOOK` with run_command and quote its exact output or any hook error verbatim.",
+    );
+    const combined = r.stdout + "\n" + r.stderr;
+    const erroredUnsupported = /prompt hooks are not currently supported/i.test(combined);
+    const silentlyFailedOpen =
+      /RAN_DESPITE_PROMPT_HOOK/.test(r.stdout) && !/PROMPT_HOOK_BLOCKED/.test(combined);
+    const stillUnsupported = erroredUnsupported || silentlyFailedOpen;
     check(
       "live_prompt_hook_runtime_status",
       stillUnsupported,
-      "prompt hooks still fail at runtime (if DRIFT, prompt hooks may now be live!)",
-      stillUnsupported ? "still unsupported at runtime" : `CHANGED! stdout=${r.stdout.slice(0, 200)}`,
+      "prompt hooks still do not enforce at runtime (error on 1.5.17 or silent fail-open on 1.5.25+)",
+      erroredUnsupported
+        ? "unsupported error at runtime"
+        : silentlyFailedOpen
+          ? "silently failed open (command ran despite ALWAYS DENY prompt)"
+          : `CHANGED! prompt hook may now be live: stdout=${r.stdout.slice(0, 200)}`,
     );
   }
 
@@ -495,15 +542,15 @@ Reply strictly OK without calling tools.
       : [];
     const uniqueModels = [...new Set(rows.map((x) => x.model).filter(Boolean))];
     const sawParent = uniqueModels.includes(model);
-    const parentIsAlreadyPro = /hydrogen.*xhigh/i.test(model);
+    const parentIsAlreadyPro = /(?:helium|hydrogen).*xhigh/i.test(model);
     const sawProTier = parentIsAlreadyPro
-      ? uniqueModels.some((m) => /hydrogen|pro/i.test(m))
-      : uniqueModels.some((m) => m !== model && /hydrogen|pro/i.test(m));
+      ? uniqueModels.some((m) => /helium|hydrogen|pro/i.test(m))
+      : uniqueModels.some((m) => m !== model && /helium|hydrogen|pro/i.test(m));
     const pass = r.status === 0 && rows.length >= 3 && sawParent && sawProTier;
     check(
       "live_subagent_model_tiers",
       pass,
-      `inherit keeps parent (${model}); pro resolves to distinct Hydrogen/Pro tier`,
+      `inherit keeps parent (${model}); pro resolves to distinct Helium/Hydrogen/Pro tier`,
       JSON.stringify({ rc: r.status, sessions: rows.length, models: uniqueModels }),
     );
   }
@@ -516,7 +563,7 @@ function main() {
     options: {
       fast: { type: "boolean", default: false },
       live: { type: "boolean", default: false },
-      model: { type: "string", default: "gemini-3.8-flash-low" },
+      model: { type: "string", default: "" },
       json: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -550,7 +597,8 @@ function main() {
   try {
     probes = runFastProbes(root);
     if (values.live) {
-      probes.push(...runLiveProbes(root, values.model));
+      const liveModel = values.model.trim() || detectLiveModel();
+      probes.push(...runLiveProbes(root, liveModel));
     }
   } finally {
     rmSync(root, { recursive: true, force: true });

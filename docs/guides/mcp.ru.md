@@ -100,6 +100,10 @@ Antigravity применяет строгие асимметричные пра�
 - **Фильтрация:** используйте `"enabledTools": [...]` или `"disabledTools": [...]`,
   чтобы сузить крупный внешний сервер до нужного подмножества.
 - **Таймауты:** `"timeoutSeconds"` задаёт таймаут вызова (`-1` отключает).
+- **Лимит префикса и права (`agy 1.5.25–1.5.31`):** `agy plugin validate`
+  проверяет префикс имён инструментов `mcp_<plugin>_<server>_` на лимит 64
+  символа и допустимые символы — держите ID плагина и сервера короткими. CLI
+  пишет и импортирует `mcp_config.json` с правами `0600`.
 
 ## MCP Apps (`SEP-1865`) и OAuth 2.1
 
@@ -113,7 +117,9 @@ Antigravity применяет строгие асимметричные пра�
   и динамической регистрацией клиентов. Добавьте в allowlist провайдера
   `https://antigravity.google/oauth-callback` (локальные CLI/App) и
   `https://antigravity.google.com/oauth/callback` (Marketplace) и проверяйте
-  поток авторизации как в CLI, так и в App.
+  поток авторизации как в CLI, так и в App. С `agy 1.6.0` эндпоинты OAuth2 в
+  плагинах и MCP обязаны использовать `https://` (loopback `http://` разрешён
+  только для loopback `http://` MCP-серверов).
 
 ## Альтернатива: встроенный CLI + `auth.json` + скилл
 
@@ -122,7 +128,9 @@ Workspace-плагины Google (`gcalendar`, `gdocs`, `gdrive`, `gsheets`, `gsl
 поставляют:
 
 1. Самодостаточный CLI или Node-скрипт в `scripts/` (или `bin/`).
-2. Декларативный `auth.json` (OAuth2 или API-ключ, управляемые Antigravity).
+2. Декларативный `auth.json` (OAuth2 или API-ключ, управляемые Antigravity; с
+   `1.5.29` провайдеры также принимают `additionalAllowedUnauthenticatedHTTPHosts`
+   для redirect-хостов, куда нельзя прокидывать креденшалы).
 3. Компактный `SKILL.md`, обучающий агента точным командам и флагам.
 
 Выбирайте **CLI + скилл** для stateless-команд с простыми флагами (генерируется

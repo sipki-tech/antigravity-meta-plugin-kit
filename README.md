@@ -19,7 +19,7 @@
 
 <p>
   <strong>Scaffold, lint, diagnose, probe, and ship <a href="https://antigravity.google">Google Antigravity</a> plugins without hitting silent runtime traps.</strong><br />
-  Zero-dependency Node.js toolkit calibrated against live <code>agy 1.5.17 / 1.5.18</code> probes — unified CLI, modular offline CI linter, local environment doctor, fail-open hook SDK, 11 skills, 3 isolated subagents, and bilingual guides.
+  Zero-dependency Node.js toolkit calibrated against live <code>agy 1.5.17 – 1.6.0</code> probes — unified CLI, modular offline CI linter, local environment doctor, fail-open hook SDK, 11 skills, 3 isolated subagents, and bilingual guides.
 </p>
 
 <p>
@@ -152,7 +152,7 @@ All five commands live behind `scripts/meta-kit.mjs` (direct `create.mjs`, `lint
 
 ```text
 $ meta-kit probe --fast
-agy version: 1.5.18 (builtin docs: present)
+agy version: 1.6.0 (builtin docs: present)
 CONFIRMED  baseline_clean_strict
 CONFIRMED  legacy_manifest_fields_warn
 CONFIRMED  agents_concrete_model_error_and_toml_ignored
@@ -182,12 +182,12 @@ always_on rules budget: ~168/20000 tokens (669 B across 1 file(s))
 Antigravity `1.5.17+` ships a strong built-in validator (`agy plugin validate --strict`), **but three real gaps remain for plugin engineers**:
 
 1. **Offline CI & repo engineering:** built-in `/plugin` creates a bare folder in `~/.gemini/config/plugins/` with no tests, hook SDK, or CI, and GitHub Actions runners do not have `agy` installed.
-2. **Runtime blind spots that pass `agy plugin validate --strict` and break in production** (empirically confirmed via live `agy 1.5.17 / 1.5.18` probes):
+2. **Runtime blind spots that pass `agy plugin validate --strict` and break in production** (empirically confirmed via live `agy 1.5.17 – 1.6.0` probes):
    - `agents/*.toml` is silently skipped (`agents: 0`) with zero warnings.
    - Misspelled `tools:` in `agents/*.md` crash subagent startup, and legacy `grep_search` silently grants 0 search tools.
-   - `model: pro` resolves to Hydrogen xhigh instead of keeping a parent's Neon/Carbon/Argon session (`model: inherit` keeps it).
-   - `type: "prompt"` hooks pass `--strict` yet fail every tool call at runtime.
-   - `Stop` hooks checking only `continuationActive` can loop because `continuationActive` stays `false` at `executionNum > 0`.
+   - `model: pro` resolves to Helium xhigh on `1.6.0` (Hydrogen xhigh on `1.5.17`) instead of keeping a parent's Neon/Carbon/Argon session (`model: inherit` keeps it).
+   - `type: "prompt"` hooks pass `--strict` yet remain unsupported at runtime (failing every call on `1.5.17`, and silently failing open on `1.5.25+ / 1.6.0` without enforcing).
+   - `Stop` hooks checking only `continuationActive` can loop on `1.5.17` (fixed in `1.6.0`, so keep guarding with `continuationActive || executionNum > 0`).
    - `injectSteps: [{"toolCall": ...}]` crashes the turn with exit code 3.
    - `/sse` MCP endpoints, `{ts,tsx}` brace globs, and broken `auth.json` providers pass `--strict` without warning.
 3. **Zero global noise:** installing this kit adds **zero** global hooks and **zero** always-on rules to unrelated workspaces (`rules/plugin-authoring.md` uses `trigger: model_decision`).
@@ -277,7 +277,7 @@ Scripts and hooks run directly inside users' Antigravity sessions and CI runners
 No. `v0.6.0` ships zero global hooks and uses a single `trigger: model_decision` rule.
 
 **Why did my subagent with `model: pro` not use Neon or Carbon?**
-Live probes on `agy 1.5.17 / 1.5.18` show `pro` resolves to `gemini-4-hydrogen-tiered-xhigh` while `inherit` keeps the parent session's exact model (Neon, Carbon, Argon, or Claude). Use `model: inherit` (or omit `model:`) for heavyweight specialists.
+Live probes on `agy 1.5.17 – 1.6.0` show `pro` resolves to `gemini-helium-tiered-xhigh` on `1.6.0` (`gemini-4-hydrogen-tiered-xhigh` on `1.5.17`) while `inherit` keeps the parent session's exact model (Neon, Carbon, Argon, or Claude). Use `model: inherit` (or omit `model:`) for heavyweight specialists.
 
 ## Development
 

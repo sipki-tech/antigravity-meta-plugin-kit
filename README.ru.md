@@ -19,7 +19,7 @@
 
 <p>
   <strong>Генерируйте, проверяйте, диагностируйте, тестируйте пробами и выпускайте плагины <a href="https://antigravity.google">Google Antigravity</a> без тихих runtime-ловушек.</strong><br />
-  Zero-dependency тулкит на Node.js, откалиброванный живыми пробами на <code>agy 1.5.17 / 1.5.18</code> — единый CLI, модульный офлайн CI-линтер, локальный <code>doctor</code>, fail-open SDK для хуков, 11 скиллов, 3 изолированных субагента и двуязычные гайды.
+  Zero-dependency тулкит на Node.js, откалиброванный живыми пробами на <code>agy 1.5.17 – 1.6.0</code> — единый CLI, модульный офлайн CI-линтер, локальный <code>doctor</code>, fail-open SDK для хуков, 11 скиллов, 3 изолированных субагента и двуязычные гайды.
 </p>
 
 <p>
@@ -152,7 +152,7 @@ my-plugin/
 
 ```text
 $ meta-kit probe --fast
-agy version: 1.5.18 (builtin docs: present)
+agy version: 1.6.0 (builtin docs: present)
 CONFIRMED  baseline_clean_strict
 CONFIRMED  legacy_manifest_fields_warn
 CONFIRMED  agents_concrete_model_error_and_toml_ignored
@@ -182,12 +182,12 @@ always_on rules budget: ~168/20000 tokens (669 B across 1 file(s))
 В Antigravity `1.5.17+` появился сильный встроенный валидатор (`agy plugin validate --strict`), **но для инженеров плагинов остались три реальных пробела**:
 
 1. **Офлайн-CI и инженерия репозитория:** встроенный `/plugin` создаёт голую папку в `~/.gemini/config/plugins/` без тестов, SDK хуков и CI, а на раннерах GitHub Actions нет установленного `agy`.
-2. **Runtime-слепые зоны, которые проходят `agy plugin validate --strict` и ломаются в бою** (подтверждено живыми пробами на `agy 1.5.17 / 1.5.18`):
+2. **Runtime-слепые зоны, которые проходят `agy plugin validate --strict` и ломаются в бою** (подтверждено живыми пробами на `agy 1.5.17 – 1.6.0`):
    - `agents/*.toml` тихо пропускаются (`agents: 0`) без единого предупреждения.
    - Опечатки в `tools:` внутри `agents/*.md` роняют старт субагента, а старый `grep_search` тихо выдаёт 0 инструментов поиска.
-   - `model: pro` резолвится в Hydrogen xhigh вместо сохранения родительской сессии Neon/Carbon/Argon (`model: inherit` сохраняет).
-   - Хуки `type: "prompt"` проходят `--strict`, но валят каждый вызов инструмента в рантайме.
-   - `Stop`-хуки, проверяющие только `continuationActive`, могут зациклиться, так как `continuationActive` остаётся `false` при `executionNum > 0`.
+   - `model: pro` резолвится в Helium xhigh на `1.6.0` (Hydrogen xhigh на `1.5.17`) вместо сохранения родительской сессии Neon/Carbon/Argon (`model: inherit` сохраняет).
+   - Хуки `type: "prompt"` проходят `--strict`, но не поддерживаются в рантайме (валят каждый вызов на `1.5.17` и молча пропускают все вызовы через fail-open на `1.5.25+ / 1.6.0`).
+   - `Stop`-хуки, проверяющие только `continuationActive`, могли зацикливаться на `1.5.17` (исправлено в `1.6.0`, но оставляйте защиту `continuationActive || executionNum > 0`).
    - `injectSteps: [{"toolCall": ...}]` роняет ход с кодом выхода 3.
    - Эндпоинты `/sse` в MCP, скобки `{ts,tsx}` в `globs` и битый `auth.json` проходят `--strict` без предупреждений.
 3. **Ноль глобального шума:** установка кита не вешает глобальные хуки и always-on правила на чужие проекты (`rules/plugin-authoring.md` использует `trigger: model_decision`).
@@ -277,7 +277,7 @@ always_on rules budget: ~168/20000 tokens (669 B across 1 file(s))
 Нет. В `v0.6.0` нет глобальных хуков, а единственное правило использует `trigger: model_decision`.
 
 **Почему субагент с `model: pro` не запускается на Neon или Carbon?**
-Живые пробы на `agy 1.5.17 / 1.5.18` показали, что `pro` мапится на `gemini-4-hydrogen-tiered-xhigh`, тогда как `inherit` сохраняет точную модель родителя (Neon, Carbon, Argon или Claude). Для сильных специалистов используйте `model: inherit` (или опустите `model:`).
+Живые пробы на `agy 1.5.17 – 1.6.0` показали, что `pro` мапится на `gemini-helium-tiered-xhigh` в `1.6.0` (`gemini-4-hydrogen-tiered-xhigh` в `1.5.17`), тогда как `inherit` сохраняет точную модель родителя (Neon, Carbon, Argon или Claude). Для сильных специалистов используйте `model: inherit` (или опустите `model:`).
 
 ## Разработка
 

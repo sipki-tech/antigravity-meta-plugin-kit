@@ -1,7 +1,7 @@
 {
   "name": "antigravity-meta-plugin-kit",
   "displayName": "Meta Plugin Kit",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Production toolkit for authoring, linting, auditing, security-scanning, and shipping Google Antigravity plugins — encodes agy 1.5.17+ contracts, runtime traps, and catalog pre-flight.",
   "logo": "assets/logo.svg",
   "author": {

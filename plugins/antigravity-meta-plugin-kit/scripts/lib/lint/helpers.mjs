@@ -49,9 +49,11 @@ export function hasTrigger(description) {
   const d = String(description ?? "");
   return (
     /"[^"]{2,}"/.test(d) ||
-    /\b(?:use|invoke|run|trigger|activate)\s+(?:this\s+skill\s+)?(?:when|for|always|this|if|to)\b/i.test(
+    /\b(?:use|invoke|run|trigger|activate)\s+(?:this\s+skill\s+)?(?:when|whenever|before|for|always|this|if|to)\b/i.test(
       d,
     ) ||
+    /\bshould\s+be\s+used\s+(?:when|whenever|before|for|if|to)\b/i.test(d) ||
+    /\btriggers?\s+on\b/i.test(d) ||
     /\bdon't\s+use\s+for\b/i.test(d)
   );
 }

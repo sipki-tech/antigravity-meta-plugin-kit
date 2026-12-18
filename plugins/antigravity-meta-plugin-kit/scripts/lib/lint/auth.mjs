@@ -128,6 +128,15 @@ export function lintAuth(dir, { ok, warn }) {
     ) {
       bad.push(`providers.${id}.clis must be a string[]`);
     }
+    if (
+      spec.additionalAllowedUnauthenticatedHTTPHosts !== undefined &&
+      (!Array.isArray(spec.additionalAllowedUnauthenticatedHTTPHosts) ||
+        spec.additionalAllowedUnauthenticatedHTTPHosts.some(
+          (h) => typeof h !== "string" || !h.trim(),
+        ))
+    ) {
+      bad.push(`providers.${id}.additionalAllowedUnauthenticatedHTTPHosts must be a string[]`);
+    }
 
     if (spec.identity !== undefined) {
       if (!spec.identity || typeof spec.identity !== "object" || Array.isArray(spec.identity)) {

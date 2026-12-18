@@ -72,23 +72,23 @@ Supported frontmatter fields:
 | `inheritCustomizations` | boolean | Mutually exclusive with `inheritScopes`. |
 | `hidden`, `disabled`, `icon`, `logo` | metadata | Optional UI metadata; unknown keys are ignored silently. |
 
-## Choosing `model:` (live `agy 1.5.17` tier mapping)
+## Choosing `model:` (live `agy 1.5.17–1.6.0` tier mapping)
 
 Antigravity accepts **only** the four abstract tiers (`inherit`, `flash_lite`,
-`flash`, `pro`) or omitting `model:`. Live probes on `agy 1.5.17` (parent
-session running `gemini-4-neon-xhigh`) resolved the tiers as follows:
+`flash`, `pro`) or omitting `model:`. Live probes on `agy 1.6.0` resolved the
+tiers as follows:
 
 | `model:` value | Observed runtime model | When to use |
 |---|---|---|
-| `inherit` *(or omitted)* | **`gemini-4-neon-xhigh`** (exact parent model: Neon, Carbon, Argon, or Claude) | **Default for specialist subagents** (auditors, architects, hook designers, security reviewers). |
-| `pro` | `gemini-4-hydrogen-tiered-xhigh` | Explicit high-reasoning Hydrogen tier when you specifically do *not* want the parent's model. |
+| `inherit` *(or omitted)* | **Exact parent model** (Neon, Carbon, Argon, or Claude) | **Default for specialist subagents** (auditors, architects, hook designers, security reviewers). |
+| `pro` | `gemini-helium-tiered-xhigh` (`gemini-4-hydrogen-tiered-xhigh` on `1.5.17`) | Explicit high-reasoning tier when you specifically do *not* want the parent's model. |
 | `flash` | `gemini-4-hydrogen-tiered-high` | Fast, cheaper multi-step work (scouts, summarizers, log parsers). |
 | `flash_lite` | `gemini-3.5-flash-lite` | High-volume classification, trivial extraction, and formatting. |
 
 > **Important trap:** Do **not** assume `model: pro` selects Neon or Carbon. If
-> the user is running a frontier parent model, `model: pro` actually switches
-> the subagent to Hydrogen xhigh. Use `model: inherit` whenever you want full
-> parent capability.
+> the user is running a frontier parent model, `model: pro` switches the
+> subagent to Helium xhigh (Hydrogen xhigh on `1.5.17`). Use `model: inherit`
+> whenever you want full parent capability.
 
 ## Restricting capabilities: `tools:`, `inheritMcp`, and `commandExecutionPolicy`
 
@@ -108,6 +108,10 @@ and safer:
 3. **Always list `tools:` explicitly** as a YAML array. Omitting `tools:` grants
    a default read-only bundle (`read_file`, `search_web`, `schedule`,
    `generate_image`, `manage_task`, `send_message`) plus inherited MCP tools.
+   Since `agy 1.6.0`, subagents and hidden `run_workflow` workers run
+   non-interactively by default, omitting interactive tools (`ask_question`,
+   `update_steps`) unless explicitly configured so they never stall waiting for
+   user input.
 
 ### Native tool registry
 

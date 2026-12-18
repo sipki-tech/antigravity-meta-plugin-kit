@@ -34,7 +34,9 @@ frontmatter**:
 > **Case-sensitivity trap:** `rules/agents.md` or `rules/gemini.md` (lowercase)
 > without frontmatter is a **hard error** — only exact uppercase `AGENTS.md` and
 > `GEMINI.md` are exempt from the `trigger:` requirement. (`rules/README.md`
-> without frontmatter is ignored.)
+> without frontmatter is ignored. For standalone workspace `AGENTS.md`/`GEMINI.md`,
+> `agy 1.5.23+` also reads optional YAML frontmatter `description` / `summary`
+> when demoted to budget pointers.)
 
 ## Triggered rules (`rules/<name>.md`)
 
@@ -91,10 +93,13 @@ Two sharp traps affect `trigger: glob`:
 Antigravity enforces two hard budgets on rules:
 
 - **24,000 bytes per rule file** (measured *after* expanding `@[label](path)`
-  file includes). Larger files warn and truncate.
+  file includes; since `agy 1.5.32`, workspace rule files block parent-directory
+  traversal, absolute/home paths, and escaping symlinks in includes). Larger
+  files warn and truncate.
 - **20,000-token `defaultRulesBudget`** across all always-on rules loaded in a
   session. When the total exceeds the budget, rules are silently demoted to file
-  path pointers instead of full inline text.
+  path pointers instead of full inline text (since `agy 1.5.30`, built-in skills
+  no longer count against the 20,000-token user customization budget).
 
 Keep always-on rules lean — under **~100–150 lines**. Move detailed reference
 tables, checklists, and walkthroughs into [Skills](skills.md) (`skills/<name>/SKILL.md`)

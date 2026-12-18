@@ -4,7 +4,7 @@ English | [Русский](hooks.ru.md)
 
 Lifecycle hooks let a plugin inspect, guard, rewrite, or annotate agent turns at
 six deterministic points in the Antigravity execution loop. Every wire contract
-and trap below was verified live on `agy 1.5.17`.
+and trap below was verified live on `agy 1.5.17–1.6.0`.
 
 ## Layout and `hooks.json` schema
 
@@ -48,7 +48,7 @@ and trap below was verified live on `agy 1.5.17`.
 |---|---|---|
 | `SessionStart` | flat `[handler, ...]` | Once when a new session initializes. |
 | `PreToolUse` | grouped `[{"matcher": "<regex>", "hooks": [...]}]` | Before a matching tool runs; can allow, deny, ask, or rewrite args. |
-| `PostToolUse` | grouped `[{"matcher": "<regex>", "hooks": [...]}]` | After a matching tool finishes (for logging, telemetry, side effects). |
+| `PostToolUse` | grouped `[{"matcher": "<regex>", "hooks": [...]}]` | After a matching tool finishes (logging, redaction via `overwriteResult`, side effects). |
 | `PreInvocation` | flat `[handler, ...]` | Before each model invocation; can inject steps or terminate the turn. |
 | `PostInvocation` | flat `[handler, ...]` | After each model invocation; can inject steps, terminate, or `force_continue`. |
 | `Stop` | flat `[handler, ...]` | When the agent is about to stop; can allow stop or force one continuation. |
@@ -64,6 +64,7 @@ Live probes confirmed that **all 6 events** (including `SessionStart`) receive
 the full camelCase protojson common envelope on `stdin`:
 
 - `conversationId` — unique conversation ID
+- `rootConversationId` — root conversation ID (`agy 1.6.0+`, links child subagents to the parent turn)
 - `workspacePaths` — array of active workspace directories
 - `transcriptPath` — path to the conversation transcript file
 - `artifactDirectoryPath` — path to the brain/artifact directory
@@ -99,14 +100,18 @@ the full camelCase protojson common envelope on `stdin`:
 ```
 
 `overwrite` performs a shallow top-level merge into `toolCall.args` and prefixes
-the tool result with a notice listing changed keys.
+the tool result with a notice listing changed keys. Since `agy 1.5.25`,
+execution errors in user/workspace `PreToolUse` hooks fail open natively
+(organization-required hooks stay fail-closed), and since `1.5.30`, exit `0`
+with `{}` (omitting `decision`) defaults to `"allow"`.
 
 ### `PostToolUse`
 
 - **Extra stdin fields:** `toolCall`, `stepIdx`, `error`.
-- **Stdout:** `{}`. Note that proto `overwriteResult` is currently ignored in
-  `1.5.17` command hooks — use `PostToolUse` for auditing, metrics, or external
-  side effects, not mutating tool output.
+- **Stdout:** `{}` or `{"overwriteResult": "<string>"}`. Since `agy 1.5.21`,
+  returning `overwriteResult` replaces or redacts the tool result before the
+  model sees it (omit to leave untouched; set `""` to blank out). The hook does
+  not receive the original tool output in `stdin`.
 
 ### `PreInvocation` and `PostInvocation`
 
@@ -132,10 +137,10 @@ the tool result with a notice listing changed keys.
 - **Stdout:** `{"decision": ""}` (allow stop) or
   `{"decision": "continue", "reason": "What must be finished before stopping"}`.
 
-> **Critical `agy 1.5.17` bug:** Live probes observed `continuationActive`
-> remaining `false` even on `executionNum: 1` and `executionNum: 2` after a
-> previous `{"decision": "continue"}`. A `Stop` hook that checks only
-> `input.continuationActive` can loop repeatedly. **Always guard with both:**
+> **Loop guard (`1.5.17` -> `1.6.0`):** On `agy 1.5.17`, live probes observed
+> `continuationActive` staying `false` on `executionNum: 1` and `2` after
+> `{"decision": "continue"}`. `agy 1.6.0` fixed `continuationActive` (`true` at
+> `executionNum: 1`), **but keep guarding with both** for `1.5.x` compatibility:
 > `isStopContinuation(input)` (`Boolean(input?.continuationActive || input?.executionNum > 0)`).
 
 ## Writing fail-open handlers with `io.mjs`
@@ -188,9 +193,10 @@ Available `io.mjs` exports:
 Every trap below passes `agy plugin validate --strict` (or fails silently at
 runtime) and is explicitly caught by `lint.mjs`:
 
-1. **`type: "prompt"` hooks crash every matching tool call.** They pass
-   `agy plugin validate --strict`, yet `agy 1.5.17` fails at runtime with
-   `prompt hooks are not currently supported`. Always use `"type": "command"`.
+1. **`type: "prompt"` hooks are unsupported at runtime.** They pass
+   `agy plugin validate --strict`, yet on `1.5.17` they fail every matching tool
+   call and on `1.5.25+ / 1.6.0` (native fail-open) they **silently allow every
+   tool call** even when prompted to deny. Always use `"type": "command"`.
 2. **`injectSteps: [{"toolCall": ...}]` crashes the turn with exit code 3**
    (`unknown injected step type: <nil>`). Never emit `toolCall` steps.
 3. **`ephemeralMessage` is deprecated** — use the nested

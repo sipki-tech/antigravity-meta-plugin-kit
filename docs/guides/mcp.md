@@ -100,6 +100,10 @@ Never hardcode real tokens (`ghp_`, `github_pat_`, `sk-`, `AIza`, `xoxb-`,
   restrict a large upstream server to the exact subset your plugin needs.
 - **Timeouts:** `"timeoutSeconds"` configures per-call timeout (`-1` disables
   the timeout).
+- **Prefix limit & permissions (`agy 1.5.25–1.5.31`):** `agy plugin validate`
+  enforces the 64-character and character-set limits on the
+  `mcp_<plugin>_<server>_` tool-name prefix; keep plugin and server IDs short.
+  CLI writes and imports `mcp_config.json` with owner-only `0600` permissions.
 
 ## MCP Apps (`SEP-1865`) and OAuth 2.1
 
@@ -113,7 +117,9 @@ Never hardcode real tokens (`ghp_`, `github_pat_`, `sk-`, `AIza`, `xoxb-`,
   and dynamic client registration. Allowlist
   `https://antigravity.google/oauth-callback` (local CLI/App) and
   `https://antigravity.google.com/oauth/callback` (remote Marketplace) in your
-  OAuth provider and test auth flows on both CLI and App.
+  OAuth provider and test auth flows on both CLI and App. Since `agy 1.6.0`,
+  plugin OAuth2 and discovered MCP OAuth endpoints require `https://` (loopback
+  `http://` is permitted only for loopback `http://` MCP servers).
 
 ## Alternative pattern: bundled CLI + `auth.json` + skill
 
@@ -122,7 +128,9 @@ plugins (`gcalendar`, `gdocs`, `gdrive`, `gsheets`, `gslides`) ship:
 
 1. A self-contained CLI binary or Node script in `scripts/` (or `bin/`).
 2. A declarative `auth.json` (OAuth2 or API key flow managed natively by
-   Antigravity).
+   Antigravity; since `1.5.29`, provider entries also accept
+   `additionalAllowedUnauthenticatedHTTPHosts` for redirect hosts that must not
+   receive credentials).
 3. A lean `SKILL.md` teaching the agent the exact CLI commands and flags.
 
 Choose **bundled CLI + skill** when operations are stateless request/response

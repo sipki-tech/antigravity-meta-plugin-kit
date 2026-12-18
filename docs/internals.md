@@ -1,4 +1,4 @@
-# Antigravity plugin internals (`agy 1.5.17+`)
+# Antigravity plugin internals (`agy 1.5.17–1.6.0`)
 
 The canonical knowledge registry of this kit: every loader contract, runtime
 trap, and empirical probe result that `create.mjs`, `lint.mjs`, `probe.mjs`,
@@ -6,12 +6,13 @@ and the meta skills encode.
 
 **Provenance tags** — every claim carries one:
 
-- `[OFFICIAL 2026-11]` — directly from Google's built-in docs shipped inside
-  `~/.gemini/antigravity-cli/builtin/` or verified via `agy plugin validate
-  --strict --json` on CLI `1.5.17`.
-- `[OBSERVED 2026-11]` — empirically confirmed by binary inspection or live
-  isolated `agy -p` probes on `agy 1.5.17` / `Antigravity.app 2.35.1` /
-  `Antigravity IDE.app 2.7.0`.
+- `[OFFICIAL 2026-11]` / `[OFFICIAL 2026-12]` — directly from Google's built-in
+  docs shipped inside `~/.gemini/antigravity-cli/builtin/`, the official
+  `antigravity-cli` `CHANGELOG.md`, or verified via `agy plugin validate
+  --strict --json` (`1.5.17–1.6.0`).
+- `[OBSERVED 2026-11]` / `[OBSERVED 2026-12]` — empirically confirmed by binary
+  inspection or live isolated `agy -p` probes on `agy 1.5.17` / `1.6.0` /
+  `Antigravity.app 2.35.1` / `Antigravity IDE.app 2.7.0`.
 - `[MEDIUM]` — partial sighting requiring a fresh probe before relying on it.
 
 When a future Antigravity update changes behavior, run
@@ -126,13 +127,20 @@ comments or trailing commas. Always commit strict JSON.
 | `mcpServers` | `[]object` | List of MCP server objects (strings or map hard-error). |
 | Other keys | `skills`, `preloadSkills`, `rules`, `hooks`, `plugins`, `agents`, `inheritCustomizations` (mutually exclusive with `inheritScopes`), `hidden`, `disabled`, `icon`, `logo` | Unknown keys like `nickname_candidates` are silently ignored. |
 
-### Verified live `model:` tier mapping (`[OBSERVED 2026-11]`, live probe)
+### Verified live `model:` tier mapping (`[OBSERVED 2026-12]`, live probes)
 
-When the parent session ran on `gemini-4-neon-xhigh`:
-- `model: inherit` (or omitted) -> **`gemini-4-neon-xhigh`** (keeps parent Neon/Carbon/Argon/Claude!)
-- `model: pro` -> **`gemini-4-hydrogen-tiered-xhigh`**
+- `model: inherit` (or omitted) -> **exact parent model** (keeps Neon, Carbon,
+  Argon, or Claude; e.g., `gemini-4-neon-xhigh` or `gemini-4-carbon-low`)
+- `model: pro` -> **`gemini-helium-tiered-xhigh`** on `agy 1.6.0` (was
+  `gemini-4-hydrogen-tiered-xhigh` on `1.5.17`)
 - `model: flash` -> **`gemini-4-hydrogen-tiered-high`**
 - `model: flash_lite` -> **`gemini-3.5-flash-lite`**
+
+`[OFFICIAL 2026-12]` **Non-interactive subagents by default (`agy 1.6.0`):**
+subagents, hidden `run_workflow` workers, and `/btw` side questions branched
+from subagents now run non-interactively by default, omitting interactive
+prompt tools such as `ask_question` and `update_steps` unless explicitly
+configured.
 
 ### Verified live `tools:` & `inheritMcp` traps (`[OBSERVED 2026-11]`, live probes)
 
@@ -166,6 +174,10 @@ When the parent session ran on `gemini-4-neon-xhigh`:
   `disable-slash-command: true`, `metadata.{icon,logo}`.
 - **24,000-byte body cap** (frontmatter excluded): bodies above 24,000 bytes
   warn and are **truncated silently** at runtime.
+- `[OFFICIAL 2026-12]` **Versioned skill directories (`1.5.21+`) & budget
+  (`1.5.30+`):** `<package>/<version>/SKILL.md` loads only one version (`stable`
+  or highest SemVer); built-in skills no longer count against the 20,000-token
+  user customization budget.
 - **`workflows/*.md` and `commands/` are NEVER LOADED in native plugins**
   (validator warns and fails `--strict`). Convert every slash command to a
   skill with `disable-model-invocation: true`. Dynamic workflows in `1.5.17`
@@ -179,7 +191,10 @@ When the parent session ran on `gemini-4-neon-xhigh`:
 - **Two valid forms:**
   1. Exact uppercase **`rules/AGENTS.md`** or **`rules/GEMINI.md`** (plain
      Markdown, no frontmatter, always-on — officially recommended; lowercase
-     `agents.md`/`gemini.md` **hard-errors**!).
+     `agents.md`/`gemini.md` **hard-errors**!). Since `agy 1.5.23`
+     (`[OFFICIAL 2026-12]`), standalone workspace `AGENTS.md`/`GEMINI.md` files
+     may include optional YAML frontmatter `description` / `summary` used when
+     demoted to budget pointers.
   2. **`rules/<name>.md`** with YAML frontmatter `trigger:` set to one of:
      `always_on`, `model_decision` (needs `description`), `glob` (needs
      `globs`/`glob`), or `manual` (App `@`-mention only). Missing/invalid
@@ -189,10 +204,12 @@ When the parent session ran on `gemini-4-neon-xhigh`:
   array hard-errors: `cannot unmarshal !!seq into string`). Antigravity splits
   on commas before `doublestar/v4` matching, so **`**/*.{ts,tsx}` breaks**
   (validator does not warn; `lint.mjs` warns — expand to `"**/*.ts, **/*.tsx"`).
-- **Size & token limits:** **24,000 bytes** per file (after `@[label](path)`
-  includes) + **20,000-token** aggregate `defaultRulesBudget` across always-on
-  rules (over-budget rules demote to path pointers). Keep always-on rules under
-  ~100–150 lines.
+- **Size, include security & token limits:** **24,000 bytes** per file (after
+  `@[label](path)` includes; since `1.5.32`, workspace rule includes block
+  parent traversal, absolute/home paths, and escaping symlinks) +
+  **20,000-token** aggregate `defaultRulesBudget` across always-on rules
+  (over-budget rules demote to path pointers; since `1.5.30`, built-in skills no
+  longer eat this budget). Keep always-on rules under ~100–150 lines.
 
 ## Lifecycle hooks (`hooks.json`)
 
@@ -212,29 +229,38 @@ When the parent session ran on `gemini-4-neon-xhigh`:
   fail `--strict`; `PLUGIN_ROOT` and, for installed plugins, `PLUGIN_DATA` are
   exported in env), `timeout` (int seconds, default 30, process group killed on
   timeout since 1.5.14).
-- **`PromptHook` runtime trap (`[OBSERVED 2026-11]`):** `{"type": "prompt",
-  "prompt": "...", "model": "flash"}` **passes `agy plugin validate --strict`**,
-  but **fails every tool call at runtime** (`prompt hooks are not currently
-  supported`). `lint.mjs` fails on `type: "prompt"`.
+- **`PromptHook` runtime trap (`[OBSERVED 2026-11]` / `[OBSERVED 2026-12]`):**
+  `{"type": "prompt", "prompt": "...", "model": "flash"}` **passes `agy plugin
+  validate --strict`**, yet prompt hooks remain unsupported (`Only type:
+  "command" is supported`). On `1.5.17–1.5.24` they fail every tool call; on
+  `1.5.25+ / 1.6.0` (where broken user/workspace `PreToolUse` hooks fail open)
+  they **silently allow every tool call** even when prompted to deny. `lint.mjs`
+  fails on `type: "prompt"`.
 
-### Verified wire contracts (camelCase protojson, live probes 2026-11-26)
+### Verified wire contracts (camelCase protojson, live probes 2026-11 & 2026-12)
 
 - **Common stdin (all 6 events, confirmed on `SessionStart` too):**
-  `conversationId`, `workspacePaths`, `transcriptPath`,
-  `artifactDirectoryPath`, `modelName`, `lastUserInput`, `hookEventName`, `cwd`
-  (agent working dir).
+  `conversationId`, `rootConversationId` (added in `1.6.0`), `workspacePaths`,
+  `transcriptPath`, `artifactDirectoryPath`, `modelName`, `lastUserInput`,
+  `hookEventName`, `cwd` (agent working dir).
 - **`SessionStart`:** output `{}` or `{"injectSteps": [...]}`.
 - **`PreToolUse`:** input adds `toolCall: {id, name, args}`, `stepIdx`.
   Output: `{"decision": "allow"|"deny"|"ask"|"force_ask", "reason"?,
   "permissionOverrides"?, "overwrite"?}`.
+  - `[OFFICIAL 2026-12]` Since `1.5.25`, execution errors in user/workspace
+    `PreToolUse` hooks fail open natively (organization-required hooks remain
+    fail-closed); since `1.5.30`, exit `0` with `{}` (omitting `decision`)
+    defaults to `"allow"` instead of denying.
   - `overwrite` is **live** (shallow top-level arg merge; tool output prefixed
     with `A pre-tool hook changed the arguments of this tool call before it
     ran. Changed: <keys>.`).
   - Undocumented `auto_approve` and `deny_unless_prior_grant` also work in
     `1.5.17`; legacy `allow_tool`/`deny_reason` fallback still works in `1.5.17`
     but is superseded by `decision`/`reason`.
-- **`PostToolUse`:** input adds `toolCall`, `stepIdx`, `error`. Output `{}`
-  (proto `overwriteResult` is ignored in `1.5.17` command hooks).
+- **`PostToolUse`:** input adds `toolCall`, `stepIdx`, `error`. Output `{}` or
+  `{"overwriteResult": "<string>"}` (`[OFFICIAL 2026-12]` supported since
+  `1.5.21` — replaces/redacts the tool result seen by the model; omit to leave
+  untouched, `""` to blank out).
 - **`PreInvocation` & `PostInvocation`:** input adds `invocationNum`,
   `initialNumSteps`. Output: `{"injectSteps": [...], "terminationBehavior":
   ""|"terminate"|"force_continue"}` (`force_continue` is `PostInvocation`
@@ -252,9 +278,10 @@ When the parent session ran on `gemini-4-neon-xhigh`:
   `TERMINAL_STEP_TYPE`, `TERMINAL_CUSTOM_HOOK`, `INJECTED_RESPONSE`), `error`,
   `fullyIdle`, `continuationActive`. Output `{"decision": "continue",
   "reason": "..."}` or `{"decision": ""}`.
-  - **Live `1.5.17` bug (`[OBSERVED 2026-11]`):** `continuationActive` stayed
-    `false` on `executionNum: 1` and `2` after `{"decision": "continue"}`.
-    Always guard loops with `continuationActive || executionNum > 0`.
+  - **`continuationActive` status (`[OBSERVED 2026-12]`):** fixed on `agy 1.6.0`
+    (`continuationActive: true` observed at `executionNum: 1`), after staying
+    `false` on `1.5.17`. Keep guarding loops with `continuationActive ||
+    executionNum > 0` for compatibility across `1.5.x` installs.
 
 ## MCP (`mcp_config.json`), MCP Apps, `auth.json` & Sidecars
 
@@ -274,21 +301,29 @@ When the parent session ran on `gemini-4-neon-xhigh`:
   - Tool controls: lazy by default (10 KB inline cap), `tools.<name>.{eager,
     background}` (`background` MUST be a string `"off"` | `"always"` — boolean
     `false` causes Go JSON unmarshaling to skip the entire server!),
-    `enabledTools`, `disabledTools`, `timeoutSeconds` (`-1` disables).
+    `enabledTools`, `disabledTools`, `timeoutSeconds` (`-1` disables). Since
+    `1.5.25` (`[OFFICIAL 2026-12]`), `agy plugin validate` checks the
+    `mcp_<plugin>_<server>_` tool-name prefix against the 64-character and
+    character-set limits; since `1.5.29` / `1.5.31`, CLI writes/imports
+    `mcp_config.json` with owner-only `0600` permissions.
   - OAuth 2.1 + PKCE `S256` + CIMD (`https://antigravity.google/oauth/mcp-client.json`):
     allowlist `https://antigravity.google/oauth-callback` (local CLI/App) and
-    `https://antigravity.google.com/oauth/callback` (remote Marketplace).
+    `https://antigravity.google.com/oauth/callback` (remote Marketplace). Since
+    `1.6.0`, plugin OAuth2 and discovered MCP OAuth endpoints require `https://`
+    (loopback `http://` only for loopback `http://` MCP servers).
 - **MCP Apps (`SEP-1865`)** `[OFFICIAL 2026-11]`: `_meta.ui.resourceUri` ->
   `ui://` HTML (`com.google.antigravity/ui` `aux_pane`, `global`, `file`).
   `agy` CLI renders no iframes and ignores `_meta.ui.visibility` — always
   return clean plain-text `content`.
-- **CLI + `auth.json` alternative** `[OBSERVED 2026-11]`: Google's own
-  Workspace plugins (`gcalendar`, `gdocs`, `gdrive`, `gsheets`, `gslides`) ship
-  a self-contained CLI in `scripts/` (or `bin/`) + `auth.json` (OAuth2 / API
-  key: `providers.<id>.{type, domains, clis, oauth2?, delivery, env, identity?}`)
-  + a lean `SKILL.md` instead of an MCP server. **Validator blind spot:**
-  `agy plugin validate --strict` currently skips `auth.json` validation
-  entirely (malformed providers return `findings: []`) — `lint.mjs` validates
+- **CLI + `auth.json` alternative** `[OBSERVED 2026-11]` / `[OFFICIAL 2026-12]`:
+  Google's own Workspace plugins (`gcalendar`, `gdocs`, `gdrive`, `gsheets`,
+  `gslides`) ship a self-contained CLI in `scripts/` (or `bin/`) + `auth.json`
+  (OAuth2 / API key: `providers.<id>.{type, domains, clis,
+  additionalAllowedUnauthenticatedHTTPHosts?, oauth2?, delivery, env,
+  identity?}`; `additionalAllowedUnauthenticatedHTTPHosts` added in `1.5.29`) +
+  a lean `SKILL.md` instead of an MCP server. **Validator blind spot:** `agy
+  plugin validate --strict` still skips `auth.json` validation on `1.6.0`
+  (malformed providers return `findings: []`) — `lint.mjs` validates
   `auth.json` automatically.
 - **Sidecars (`sidecars/<id>/sidecar.json` or root `sidecars.json`)**
   `[OFFICIAL 2026-11]`: namespaced `<plugin>/<id>`; `command` XOR `builtin`
@@ -302,7 +337,10 @@ When the parent session ran on `gemini-4-neon-xhigh`:
 - `agy --version` (read-only and authoritative; `agy changelog` can lag).
 - `agy plugin install <https-github-url | local-dir | plugin@marketplace>`,
   `uninstall`, `enable`, `disable`, `list [--json]`, `link <mp> <target>`,
-  `validate [dir | plugin.json | .zip | github-url | marketplace.json] [--strict] [--json]`.
+  `validate [dir | plugin.json | .zip | github-url | marketplace.json] [--strict] [--json]`
+  (since `1.5.23` validates Agent Plugins `1.1.0` manifests; since `1.5.28` warns
+  on dot-prefixed `.` or `__pycache__` component/script paths dropped from
+  Marketplace bundles; `1.6.0` adds `themes` to the component summary).
 - `marketplace.json` `[OBSERVED 2026-11]`: `plugins[i].source` MUST be an
   object `{"type": "archive", "url": "https://...", "sha256": "<64-hex>"}`.
   String sources fail JSON unmarshaling, `"git"` and `"github"` fail with
@@ -323,14 +361,17 @@ When the parent session ran on `gemini-4-neon-xhigh`:
   and fail `--strict`; `author` accepts string or object).
 - `agents/*.toml` is the primary subagent format -> **dead** (silently ignored
   by `agy 1.5.17`; Markdown `.md` only).
-- `model: pro` runs the strongest frontier model -> **false on `1.5.17`** (`pro`
-  maps to `gemini-4-hydrogen-tiered-xhigh`; `inherit` keeps Neon/Carbon/Argon).
+- `model: pro` runs the strongest frontier model -> **false on `1.5.17–1.6.0`**
+  (`pro` resolves to `gemini-helium-tiered-xhigh` on `1.6.0` and
+  `gemini-4-hydrogen-tiered-xhigh` on `1.5.17`; `inherit` keeps
+  Neon/Carbon/Argon).
 - `workflows/*.md` ship slash commands in plugins -> **dead** (never loaded in
   plugins; use skills with `disable-model-invocation: true`).
 - `Stop` uses `terminationReason: "model_stop"` -> **false** (`NO_TOOL_CALL`).
 - `PreInvocation` supports `injectSteps: [{"toolCall": ...}]` -> **crashes
   with exit 3** in `1.5.17`.
 - `type: "prompt"` hooks work because `agy plugin validate --strict` accepts
-  them -> **false** (runtime error `prompt hooks are not currently supported`).
+  them -> **false** (unsupported at runtime: errors on `1.5.17` and silently
+  fails open on `1.5.25+ / 1.6.0` without enforcing).
 - Remote MCP uses SSE (`serverUrl: .../sse`) -> **unsupported** (Streamable
   HTTP only).

@@ -402,8 +402,14 @@ test("sidecars and legacy workflows/ directories are validated", () => {
 test("helper heuristics & flattenHooks", () => {
   assert.equal(KNOWN_EVENTS.length, 6);
   assert.ok(hasTrigger('Use when the user says "demo".'));
+  assert.ok(hasTrigger("Use whenever the user mentions Plane tasks."));
+  assert.ok(hasTrigger("Use before writing or editing any Go file."));
+  assert.ok(hasTrigger("This skill should be used when reviewing React code."));
+  assert.ok(hasTrigger("Comprehensive SEO guide. Triggers on: SEO, audit, schema."));
   assert.ok(hasTrigger("Don't use for backend code."));
   assert.ok(!hasTrigger("A very nice skill."));
+  assert.ok(!hasTrigger("Helps you build and check a color system for your project."));
+  assert.ok(!hasTrigger("Guidance for distinctive visual design."));
 
   assert.equal(scriptPathOf('node "./scripts/my guard.mjs"'), "scripts/my guard.mjs");
   assert.equal(scriptPathOf('node "$PLUGIN_ROOT/scripts/x.mjs"'), "scripts/x.mjs");
@@ -438,6 +444,7 @@ test("auth.json validation catches bad providers, missing oauth2 URLs, and hardc
           type: "oauth2",
           domains: ["www.googleapis.com"],
           clis: ["demo"],
+          additionalAllowedUnauthenticatedHTTPHosts: ["*.sharepoint.com", "cdn.example.com"],
           oauth2: {
             authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
             tokenUrl: "https://oauth2.googleapis.com/token",
@@ -466,6 +473,7 @@ test("auth.json validation catches bad providers, missing oauth2 URLs, and hardc
         },
         brokenOauth: {
           type: "oauth2",
+          additionalAllowedUnauthenticatedHTTPHosts: [""],
           oauth2: { authorizeUrl: "http://insecure.example.com", tokenUrl: "", clientId: "", scopes: [] },
         },
       },
@@ -473,6 +481,8 @@ test("auth.json validation catches bad providers, missing oauth2 URLs, and hardc
   );
   const res = lintPlugin(payload);
   assert.ok(failing(res).includes("auth.json providers valid"));
+  const authCheck = res.checks.find((c) => c.name === "auth.json providers valid");
+  assert.match(authCheck.note, /additionalAllowedUnauthenticatedHTTPHosts must be a string\[\]/);
   assert.ok(warningNames(res).some((w) => w.includes('unknown provider type "magic_auth"')));
   assert.ok(warningNames(res).some((w) => w.includes("possible hardcoded secret")));
 });

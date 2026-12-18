@@ -174,7 +174,7 @@ export function lintHooks(dir, { ok, warn, info }) {
   const badParts = [];
   if (promptHooks.length > 0) {
     badParts.push(
-      `${promptHooks.map((l) => `${l.hookName}.${l.event}`).join(", ")}: type="prompt" passes agy --strict but fails every tool call at runtime ("prompt hooks are not currently supported")`,
+      `${promptHooks.map((l) => `${l.hookName}.${l.event}`).join(", ")}: type="prompt" passes agy --strict but is unsupported at runtime (fails on 1.5.17; silently fails open on 1.5.25+ without enforcing)`,
     );
   }
   if (otherBadHandlers.length > 0) {

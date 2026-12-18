@@ -51,20 +51,22 @@ tools, and never silently drop or crash at spawn time.
      `inherit`, `flash_lite`, `flash`, `pro`. Any concrete model ID
      (`gemini-3.1-pro`, `gemini-4-neon-high`, `auto`) is a **hard error** that
      skips the agent!
-     - **Verified live tier resolution (`agy 1.5.17`, Nov 2026):**
+     - **Verified live tier resolution (`agy 1.6.0`, Dec 2026):**
        - `inherit` -> exact parent model (**keeps Neon / Carbon / Argon / Claude**)
-       - `pro` -> `gemini-4-hydrogen-tiered-xhigh`
+       - `pro` -> `gemini-helium-tiered-xhigh` (`gemini-4-hydrogen-tiered-xhigh` on `1.5.17`)
        - `flash` -> `gemini-4-hydrogen-tiered-high`
        - `flash_lite` -> `gemini-3.5-flash-lite`
      - **Rule of thumb:** use `model: inherit` (or omit) for serious specialists
-       so they don't downgrade from Neon/Carbon to Hydrogen; pick `flash` or
-       `flash_lite` only for intentionally cheap routine workers.
+       so they don't switch away from Neon/Carbon to Helium/Hydrogen; pick
+       `flash` or `flash_lite` only for intentionally cheap routine workers.
    - **`tools` — MUST be a YAML list (`[]string`); CSV strings hard-error!**
-     - Native `agy 1.5.17` tools: `read_file`, `edit_file`, `write_file`,
+     - Native `agy 1.5.17+` tools: `read_file`, `edit_file`, `write_file`,
        `run_command`, `manage_task`, `search_web`, `invoke_subagent`,
        `define_subagent`, `manage_subagents`, `send_message`, `ask_question`,
        `update_steps`, `schedule`, `run_workflow`, `swarm`, `call_mcp_tool`,
        `list_resources`, `read_resource`, `generate_image`.
+     - **Non-interactive default (`1.6.0+`):** subagents omit interactive tools
+       (`ask_question`, `update_steps`) unless explicitly listed in `tools:`.
      - **Omitted `tools:`** grants a small read-only set (`read_file`,
        `search_web`, `schedule`, `generate_image`, `send_message`,
        `manage_task` + inherited MCP) — no write or shell tools.
@@ -105,8 +107,9 @@ tools, and never silently drop or crash at spawn time.
 
 ## Rationalizations
 
-- "I'll set `model: pro` for my smartest auditor" -> on `agy 1.5.17`, `pro`
-  resolves to Hydrogen xhigh, downgrading Neon/Carbon sessions; use `inherit`.
+- "I'll set `model: pro` for my smartest auditor" -> on `agy 1.5.17–1.6.0`, `pro`
+  resolves to Helium/Hydrogen xhigh rather than preserving Neon/Carbon sessions;
+  use `inherit`.
 - "`agy plugin validate --strict` passed, so my `tools:` list is fine" ->
   `agy` does not validate tool names; a typo crashes at spawn and `grep_search`
   silently gives 0 search tools. Always run `lint.mjs --strict`.

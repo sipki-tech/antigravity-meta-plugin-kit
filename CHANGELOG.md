@@ -4,6 +4,54 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/).
 
+## [0.7.1] — 2026-12-18
+
+Calibrated to **Google Antigravity `agy 1.6.0`** via live isolated `agy -p`
+probes, refreshed scaffold CI action pins, and fixed trigger/auth linter edge
+cases.
+
+### Changed
+
+- **`meta-kit probe --live` (`scripts/probe.mjs`):**
+  - Replaced retired default model `gemini-3.8-flash-low` with live model
+    auto-discovery via `agy models` (with `gemini-4-carbon-low` fallback) so
+    model catalog rotations no longer break live probes.
+  - Updated `live_prompt_hook_runtime_status` to test an explicit DENY prompt
+    and detect both `1.5.17` runtime errors and `1.5.25+ / 1.6.0` silent
+    fail-open behavior (still unsupported).
+  - Updated `live_subagent_model_tiers` to recognize `gemini-helium-tiered-xhigh`
+    alongside Hydrogen/Pro tiers (`agy 1.6.0` maps `model: pro` to Helium xhigh).
+- **Linter (`scripts/lib/lint/helpers.mjs`, `auth.mjs`, `hooks.mjs`):**
+  - Fixed `hasTrigger()` false negatives on canonical routing clauses (`use
+    whenever`, `use before`, `should be used when`, `triggers on`) without
+    weakening detection of triggerless descriptions.
+  - Added `string[]` validation for `additionalAllowedUnauthenticatedHTTPHosts`
+    in `auth.json` providers (added in `agy 1.5.29`).
+  - Clarified `type: "prompt"` hook failure diagnostic for `1.5.25+` silent
+    fail-open behavior.
+- **Scaffold template CI (`scripts/templates/plugin/.github/workflows/ci.yml`):**
+  updated pinned 40-char SHAs to `actions/checkout` `v7.0.1` and
+  `actions/setup-node` `v7.2.0` to match Dependabot updates.
+- **Docs & skills (`docs/internals.md`, `docs/guides/{hooks,agents,mcp,rules-workflows}(.ru).md`,
+  `README(.ru).md`, `skills/meta-{hooks,agents}/SKILL.md`):** documented verified
+  `agy 1.5.19 – 1.6.0` changes in strict EN/RU lockstep (`PostToolUse`
+  `overwriteResult`, `rootConversationId`, native `PreToolUse` fail-open & `{}`
+  default `"allow"`, `Stop.continuationActive` fix in `1.6.0`, `model: pro` ->
+  `gemini-helium-tiered-xhigh`, non-interactive subagent default, `auth.json`
+  `additionalAllowedUnauthenticatedHTTPHosts` & HTTPS OAuth2, `mcp_config.json`
+  `0600` & 64-char prefix limit, workspace `@[label](path)` escape blocking, and
+  built-in skills excluded from the 20k budget).
+
+### Backlog
+
+- Offline linter check for the 64-character `mcp_<plugin>_<server>_` tool-name
+  prefix limit (`agy 1.5.25+`).
+- Offline warning for dot-prefixed (`.`) and `__pycache__` component/hook paths
+  dropped from Marketplace bundles (`agy 1.5.28+`).
+- `overwriteResultResponse(text)` helper in `io.mjs` for `PostToolUse` redaction
+  (`agy 1.5.21+`).
+- Native `themes` component linting (`agy 1.6.0+`).
+
 ## [0.7.0] — 2026-11-28
 
 Catalog-ready shipping, supply-chain security pre-flight, and Day-1 `100/100`

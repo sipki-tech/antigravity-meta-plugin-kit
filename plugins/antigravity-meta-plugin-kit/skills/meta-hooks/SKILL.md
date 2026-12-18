@@ -33,22 +33,27 @@ the user's session.
      - Flat (`[handler, ...]`): `SessionStart`, `PreInvocation`,
        `PostInvocation`, `Stop` (matcher groups on flat events hard-error).
    - **Handler fields:** `type: "command"` (never `type: "prompt"` — passes
-     `agy --strict` but fails every tool call at runtime in `1.5.17`),
+     `agy --strict` yet is unsupported at runtime: fails on `1.5.17` and
+     silently fails open on `1.5.25+ / 1.6.0` without enforcing),
      `command` (`sh -c`, cwd = plugin root -> use `node ./scripts/x.mjs`, never
      `${PLUGIN_ROOT}`/`$PLUGIN_ROOT` in commands; `$PLUGIN_DATA` is available in
      env for installed plugins), `timeout` (integer seconds; default 30 -> set
      10–15 explicitly).
-3. **Verified wire contracts (`agy 1.5.17`, camelCase JSON):**
+3. **Verified wire contracts (`agy 1.5.17–1.6.0`, camelCase JSON):**
    - **Common stdin (all 6 events, incl. `SessionStart`):** `conversationId`,
-     `workspacePaths`, `transcriptPath`, `artifactDirectoryPath`, `modelName`,
-     `lastUserInput`, `hookEventName`, `cwd` (agent working dir).
+     `rootConversationId` (`1.6.0+`), `workspacePaths`, `transcriptPath`,
+     `artifactDirectoryPath`, `modelName`, `lastUserInput`, `hookEventName`,
+     `cwd` (agent working dir).
    - **`SessionStart`:** output `{}` or `{"injectSteps": [...]}`.
    - **`PreToolUse`:** input adds `toolCall: {id, name, args}`, `stepIdx`.
      Output: `{"decision": "allow"|"deny"|"ask"|"force_ask", "reason"?,
      "permissionOverrides"?, "overwrite"?}` (`overwrite` performs shallow
      top-level merge into `toolCall.args`; `auto_approve` and
-     `deny_unless_prior_grant` also work in `1.5.17`).
-   - **`PostToolUse`:** input adds `toolCall`, `stepIdx`, `error`. Output `{}`.
+     `deny_unless_prior_grant` also work; since `1.5.30`, exit 0 with `{}`
+     defaults to `"allow"`).
+   - **`PostToolUse`:** input adds `toolCall`, `stepIdx`, `error`. Output `{}`
+     or `{"overwriteResult": "<string>"}` (supported since `1.5.21` to replace
+     or redact tool output).
    - **`PreInvocation` / `PostInvocation`:** input adds `invocationNum`,
      `initialNumSteps`. Output: `{"injectSteps": [...], "terminationBehavior":
      ""|"terminate"|"force_continue"}` (`force_continue` is `PostInvocation`
@@ -64,9 +69,10 @@ the user's session.
      `TERMINAL_STEP_TYPE`, `TERMINAL_CUSTOM_HOOK`, `INJECTED_RESPONSE`),
      `error`, `fullyIdle`, `continuationActive`. Output
      `{"decision": "continue", "reason": "..."}` or `{"decision": ""}`.
-     - **Critical `1.5.17` loop guard:** live probes proved `continuationActive`
-       can stay `false` when `executionNum > 0`. Always guard with
-       `isStopContinuation(input)` (`continuationActive || executionNum > 0`).
+     - **Loop guard:** `agy 1.5.17` left `continuationActive: false` when
+       `executionNum > 0` (fixed in `1.6.0`). Always guard with
+       `isStopContinuation(input)` (`continuationActive || executionNum > 0`)
+       for compatibility across versions.
 4. **Fail-open law:** route every Node script through `runHook(handler, fallback)`
    from `scripts/lib/io.mjs` (flushes stdout before exit 0; never writes logs
    to stdout).
@@ -88,9 +94,10 @@ the user's session.
 
 ## Rationalizations
 
-- "`type: 'prompt'` passed `agy plugin validate --strict`" -> live probe on
-  `agy 1.5.17` proved it fails every tool call with `prompt hooks are not
-  currently supported`; use `type: "command"`.
-- "Checking `continuationActive` alone prevents Stop loops" -> live probe on
-  `agy 1.5.17` caught `continuationActive: false` at `executionNum: 1` and `2`;
+- "`type: 'prompt'` passed `agy plugin validate --strict`" -> live probes on
+  `agy 1.5.17` and `1.6.0` proved prompt hooks are unsupported (failing calls on
+  `1.5.17` and silently failing open on `1.5.25+` even on DENY prompts); always
+  use `type: "command"`.
+- "Checking `continuationActive` alone prevents Stop loops" -> fixed on `1.6.0`,
+  but `agy 1.5.17` left `continuationActive: false` at `executionNum: 1` and `2`;
   always check `continuationActive || executionNum > 0`.
