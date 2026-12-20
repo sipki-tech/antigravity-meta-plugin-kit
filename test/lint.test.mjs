@@ -114,7 +114,7 @@ test("logo validation catches missing file, bad ext, and .github/ dir", () => {
   editJson(join(payload, "plugin.json"), (m) => {
     m.logo = ".github/logo.svg";
   });
-  assert.ok(warningNames(lintPlugin(payload)).includes("logo inside dot-prefixed dir"));
+  assert.ok(warningNames(lintPlugin(payload)).includes("logo inside dot-prefixed or __pycache__ dir"));
 });
 
 test("suggestedPrompts > 3 warns", () => {
@@ -529,4 +529,197 @@ test("marketplace.json validation enforces archive source + https url + 64-hex s
   const bad = lintTarget(mp);
   assert.equal(bad.pass, false);
   assert.ok(failing(bad).includes("marketplace archive sources valid (url + sha256)"));
+});
+
+test("manifest: name !== directory emits info note instead of hard fail", () => {
+  const payload = freshPayload();
+  editJson(join(payload, "plugin.json"), (m) => {
+    m.name = "custom-slug";
+  });
+  const res = lintPlugin(payload);
+  assert.equal(res.strictPass, true, JSON.stringify({ failing: failing(res), warnings: res.warnings }));
+  assert.ok(
+    res.notes.some((n) => n.name === "name differs from directory"),
+    JSON.stringify(res.notes),
+  );
+});
+
+test("mcp: enforces mcp_<plugin>_<server>_ charset and 32/64-char prefix limits (even when disabled)", () => {
+  const payload = freshPayload();
+  const mcpFile = join(payload, "mcp_config.json");
+
+  // "mcp_demo-plugin_" = 16 chars + trailing "_" = 17 chars -> 15-char server hits 32 (OK), 16 chars hits 33 (WARN)
+  writeFileSync(
+    mcpFile,
+    JSON.stringify({
+      mcpServers: {
+        ["a".repeat(15)]: { url: "https://example.com/mcp", disabled: true },
+      },
+    }),
+  );
+  assert.equal(lintPlugin(payload).strictPass, true);
+
+  writeFileSync(
+    mcpFile,
+    JSON.stringify({
+      mcpServers: {
+        ["a".repeat(16)]: { url: "https://example.com/mcp", disabled: true },
+      },
+    }),
+  );
+  const warnRes = lintPlugin(payload);
+  assert.equal(warnRes.pass, true);
+  assert.equal(warnRes.strictPass, false);
+  assert.ok(
+    warningNames(warnRes).some((w) => w.includes("exceeds 32 chars")),
+    JSON.stringify(warningNames(warnRes)),
+  );
+
+  // >= 64 chars fails hard
+  writeFileSync(
+    mcpFile,
+    JSON.stringify({
+      mcpServers: {
+        ["b".repeat(48)]: { url: "https://example.com/mcp", disabled: true },
+      },
+    }),
+  );
+  assert.ok(failing(lintPlugin(payload)).includes("mcp server tool-name prefixes valid"));
+
+  // Invalid character (dot) fails hard
+  writeFileSync(
+    mcpFile,
+    JSON.stringify({
+      mcpServers: {
+        "srv.v1": { url: "https://example.com/mcp", disabled: true },
+      },
+    }),
+  );
+  assert.ok(failing(lintPlugin(payload)).includes("mcp server tool-name prefixes valid"));
+});
+
+test("hooks: non-string matcher fails cleanly; JSON toolCall and dot/__pycache__ paths warn", () => {
+  const payload = freshPayload();
+  const hooksFile = join(payload, "hooks.json");
+
+  // Non-string matcher must not crash lintPlugin
+  writeFileSync(
+    hooksFile,
+    JSON.stringify({
+      "demo-plugin": {
+        PreToolUse: [
+          { matcher: 123, hooks: [{ type: "command", command: "node ./scripts/example-guard.mjs", timeout: 10 }] },
+          { matcher: ["run_command"], hooks: [{ type: "command", command: "node ./scripts/example-guard.mjs", timeout: 10 }] },
+        ],
+      },
+    }),
+  );
+  const badMatcherRes = lintPlugin(payload);
+  assert.ok(failing(badMatcherRes).includes("hook matchers valid regex"));
+
+  // JSON-quoted {"toolCall": ...} + dot-prefixed hook path
+  mkdirSync(join(payload, "scripts", ".hidden"), { recursive: true });
+  writeFileSync(
+    join(payload, "scripts", ".hidden", "guard.mjs"),
+    'import { runHook } from "../lib/io.mjs";\nrunHook(() => ({ injectSteps: [{"toolCall": {"name": "x"}}] }));\n',
+  );
+  writeFileSync(
+    hooksFile,
+    JSON.stringify({
+      "demo-plugin": {
+        PreToolUse: [
+          { matcher: "run_command", hooks: [{ type: "command", command: "node ./scripts/.hidden/guard.mjs", timeout: 10 }] },
+        ],
+      },
+    }),
+  );
+  const res = lintPlugin(payload);
+  assert.equal(res.pass, true, JSON.stringify(failing(res)));
+  const w = warningNames(res);
+  assert.ok(w.includes("hook injects toolCall step"), JSON.stringify(w));
+  assert.ok(w.includes("hook script inside dot-prefixed or __pycache__ path"), JSON.stringify(w));
+});
+
+test("dot-prefixed and __pycache__ entries warn across skills, rules, agents, and sidecars", () => {
+  const payload = freshPayload({ withAgents: true, withSidecar: true });
+  writeFileSync(join(payload, "skills", "demo-plugin-example", ".gitignore"), "*.log\n");
+  mkdirSync(join(payload, "rules", "__pycache__"), { recursive: true });
+  mkdirSync(join(payload, "agents", ".hidden"), { recursive: true });
+  mkdirSync(join(payload, "sidecars", "demo-plugin-worker", "__pycache__"), { recursive: true });
+
+  const res = lintPlugin(payload);
+  assert.equal(res.pass, true);
+  const w = warningNames(res);
+  assert.ok(w.some((x) => x.includes("skill path inside dot-prefixed or __pycache__")), JSON.stringify(w));
+  assert.ok(w.some((x) => x.includes("rule path inside dot-prefixed or __pycache__")), JSON.stringify(w));
+  assert.ok(w.some((x) => x.includes("agent path inside dot-prefixed or __pycache__")), JSON.stringify(w));
+  assert.ok(w.some((x) => x.includes("sidecar path inside dot-prefixed or __pycache__")), JSON.stringify(w));
+});
+
+test("themes: validates agy 1.6.1 themes/*.json (valid, oversized, bad seed, reserved label, non-json/subdir)", () => {
+  const payload = freshPayload();
+  const themesDir = join(payload, "themes");
+  mkdirSync(themesDir, { recursive: true });
+  mkdirSync(join(payload, "assets"), { recursive: true });
+  writeFileSync(
+    join(payload, "assets", "bg.svg"),
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#111"/></svg>\n',
+  );
+
+  // Valid theme passes strictly
+  const validTheme = {
+    id: "ocean-night",
+    label: "Ocean Night",
+    mode: "dark",
+    seeds: {
+      background: "#0e141b",
+      foreground: "#e6edf3",
+      primary: "#4da3ff",
+      border: "#4da3ff33",
+    },
+    syntax: {
+      keyword: "#ff7b72",
+      string: "#a5d6ff",
+    },
+    wallpapers: {
+      home: { src: "assets/bg.svg", rendering: "auto", opacity: 0.25 },
+    },
+  };
+  writeFileSync(join(themesDir, "ocean-night.json"), JSON.stringify(validTheme, null, 2) + "\n");
+  const okRes = lintPlugin(payload);
+  assert.equal(okRes.strictPass, true, JSON.stringify({ failing: failing(okRes), warnings: okRes.warnings }));
+
+  // Warnings: reserved label, unknown field, non-json file, subdir, alpha in core opaque seed
+  writeFileSync(
+    join(themesDir, "ocean-night.json"),
+    JSON.stringify(
+      {
+        ...validTheme,
+        label: "Dracula",
+        extraField: true,
+        seeds: { background: "#0e141b80", foreground: "#fff", primary: "#4da3ff" },
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  writeFileSync(join(themesDir, "README.md"), "# themes\n");
+  mkdirSync(join(themesDir, "nested"), { recursive: true });
+  const warnRes = lintPlugin(payload);
+  assert.equal(warnRes.pass, true);
+  const w = warningNames(warnRes);
+  assert.ok(w.some((x) => x.includes("theme unknown field")), JSON.stringify(w));
+  assert.ok(w.some((x) => x.includes("theme label collides with built-in")), JSON.stringify(w));
+  assert.ok(w.some((x) => x.includes("theme seed color invalid")), JSON.stringify(w));
+  assert.ok(w.some((x) => x.includes("non-json file in themes/")), JSON.stringify(w));
+  assert.ok(w.some((x) => x.includes("nested folder in themes/")), JSON.stringify(w));
+  unlinkSync(join(themesDir, "README.md"));
+  rmSync(join(themesDir, "nested"), { recursive: true, force: true });
+
+  // Hard failure: > 64 KiB
+  writeFileSync(
+    join(themesDir, "ocean-night.json"),
+    JSON.stringify({ ...validTheme, syntax: { keyword: "#fff", pad: "x".repeat(70000) } }),
+  );
+  assert.ok(failing(lintPlugin(payload)).includes("themes valid"));
 });

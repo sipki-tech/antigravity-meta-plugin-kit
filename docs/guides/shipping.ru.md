@@ -130,7 +130,7 @@ agy plugin validate --strict --json marketplace.json
 plugin validate --strict --json` — локально и на self-hosted раннерах:
 
 ```yaml
-- uses: actions/setup-node@v4
+- uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
   with:
     node-version: "22"
 - run: npm test

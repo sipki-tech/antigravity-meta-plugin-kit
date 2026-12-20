@@ -32,6 +32,8 @@ const STALE_PATTERNS = [
   /\bgemini-extension\.json\b/,
   /\bwalkthrough-guard\b/,
   /drop in 0\.3\.0/i,
+  /gemini-3\.8-flash-low/,
+  /actions\/setup-node@v4/,
 ];
 
 test("EN and RU documentation pairs maintain identical heading levels and valid .ru.md cross-links", () => {

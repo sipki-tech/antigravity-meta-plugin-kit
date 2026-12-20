@@ -14,6 +14,7 @@ import { lintHooks } from "./lint/hooks.mjs";
 import { lintMcp } from "./lint/mcp.mjs";
 import { lintLegacyDirs, lintSidecars } from "./lint/sidecars.mjs";
 import { lintAuth } from "./lint/auth.mjs";
+import { lintThemes } from "./lint/themes.mjs";
 import { lintMarketplace } from "./lint/marketplace.mjs";
 
 export {
@@ -25,6 +26,11 @@ export {
   LEGACY_AGENT_TOOL_ALIASES,
   MAX_BODY_BYTES,
   MAX_HOOK_TIMEOUT,
+  MAX_THEME_BYTES,
+  MAX_THEMES_PER_PLUGIN,
+  MCP_PREFIX_CHARSET_RE,
+  MCP_PREFIX_MAX_LEN,
+  MCP_PREFIX_WARN_LEN,
   NATIVE_AGENT_TOOLS,
   RESERVED_AGENT_NAMES,
   SEMVER_RE,
@@ -40,6 +46,7 @@ export {
 } from "./lint/constants.mjs";
 
 export {
+  hasExcludedBundleSegment,
   hasTrigger,
   isFailOpen,
   scriptPathOf,
@@ -49,6 +56,7 @@ export {
 export { findManifest } from "./lint/manifest.mjs";
 export { flattenHooks } from "./lint/hooks.mjs";
 export { lintAuth } from "./lint/auth.mjs";
+export { lintThemes } from "./lint/themes.mjs";
 export { lintMarketplace } from "./lint/marketplace.mjs";
 
 // Accepts a payload dir, a direct plugin.json path, or a repo root containing
@@ -180,9 +188,10 @@ export function lintPlugin(pluginDir) {
   lintRules(dir, { ok, warn });
   lintAgents(dir, { ok, warn });
   lintHooks(dir, { ok, warn, info });
-  lintMcp(dir, { ok, warn });
+  lintMcp(dir, manifest, { ok, warn });
   lintAuth(dir, { ok, warn });
   lintSidecars(dir, { ok, warn });
+  lintThemes(dir, { ok, warn });
   lintLegacyDirs(dir, { warn });
 
   if (existsSync(join(dir, "installed_version.json"))) {

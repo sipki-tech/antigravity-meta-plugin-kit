@@ -23,8 +23,8 @@ Scope — judge what mechanical linting cannot catch:
    under the 24,000-byte truncation cap without restating general knowledge?
 2. **Subagent design (`agents/*.md`, `agents/*/agent.md`)**: is `model` chosen
    wisely (`inherit` to keep Neon/Carbon/Argon vs `flash`/`flash_lite` only for
-   cheap routine work; remember `pro` resolves to Hydrogen xhigh, not
-   Neon/Carbon)? Are `subagent`/`mainAgent`, `inheritMcp: false`,
+   cheap routine work; remember `pro` resolves to Helium xhigh on `agy 1.6.0+`
+   (Hydrogen xhigh on `1.5.17`), not Neon/Carbon)? Are `subagent`/`mainAgent`, `inheritMcp: false`,
    `commandExecutionPolicy`, and native `tools:` minimal and honest? Does the
    system prompt define an explicit `send_message` output format?
 3. **Hook scripts (`hooks.json` + scripts)**: read every script. Look for

@@ -4,6 +4,71 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/).
 
+## [0.8.0] — 2026-12-20
+
+Full offline `agy 1.5.25–1.6.1` contract coverage (64-char MCP prefix & charset
+limits, dot/`__pycache__` Marketplace drop warnings, native `themes/*.json`
+linting), hardened `meta-kit ship` secret and `TODO` scanning, updated `io.mjs`
+and `--with-cli` templates, and upgraded `doctor` / `probe` diagnostics.
+
+### Added
+
+- **Native themes linter (`scripts/lib/lint/themes.mjs`, `constants.mjs`,
+  `lint.mjs`):** offline validation for `themes/*.json` (`agy 1.6.0+`) covering
+  flat layout, 32-theme and 64 KiB caps, reserved built-in labels, `seeds` /
+  `syntax` hex formats, `wallpapers.{home,chat,chatColumn}` size/extension/path
+  rules, and `COMPONENT_NAMES` inclusion (`themes/` inside `.antigravity-plugin/`).
+- **MCP tool-name prefix & charset lint (`scripts/lib/lint/mcp.mjs`):** passes
+  `manifest.name` into `lintMcp` and checks `mcp_<plugin>_<server>_` on every
+  server (including `disabled: true`): `<= 32` chars OK, `33–63` warns (fails
+  `--strict`), `>= 64` or characters outside `[A-Za-z0-9_-]` fails (`agy 1.5.25+`).
+- **Dot-prefixed & `__pycache__` Marketplace bundle warnings (`helpers.mjs`,
+  `manifest.mjs`, `skills.mjs`, `rules.mjs`, `agents.mjs`, `hooks.mjs`,
+  `sidecars.mjs`, `themes.mjs`):** catches paths silently excluded from
+  Marketplace bundles (`agy 1.5.28+`).
+- **`io.mjs` `agy 1.5.21–1.6.0` helpers (`scripts/templates/.../io.mjs`):** added
+  `overwriteResultResponse(text)`, `rootConversationIdOf(input)`, and
+  `toolResultOf(input)`.
+- **`--with-cli` executable shim (`skills/__name__-cli/scripts/__name__` +
+  `scaffold.mjs`):** matches Google Workspace plugins by registering
+  `$ANTIGRAVITY_APP_DATA_DIR/bin/<name>` so bare `<name>` receives `auth.json`
+  Credential Proxy injection (`"clis": ["<name>"]`).
+- **`doctor.mjs` `.jj` roots, JSON registries & `0600` advisory:** walks up to
+  Jujutsu `.jj` roots alongside `.git`, resolves `{plugins,skills,rules,agents}.json`
+  registries (`entries`, recursive `inherits`, `include_only`, `exclude`, `~/`,
+  workspace escape warnings), distinguishes global `co-loaded` skill collisions
+  from workspace shadowing, and notes non-`0600` installed `mcp_config.json`
+  files containing `headers`/`env`.
+- **3 new fast drift probes (`scripts/probe.mjs`, `9 -> 12`):**
+  `mcp_tool_name_prefix_limits`, `dot_and_pycache_marketplace_drop_warn`, and
+  `themes_validate`.
+
+### Fixed
+
+- **`meta-kit ship` credential & `TODO` scanning (`scripts/lib/ship.mjs`):**
+  fixed JSON quoted-key false negative (`{"MY_API_KEY": "..."}`) and template
+  placeholder false positive (`"${MY_API_KEY}"`, `"{api_key}"`); expanded `TODO`
+  scanning to root `LICENSE` and payload `README.md`, `rules/*.md`,
+  `agents/*.md`, `sidecars/*/sidecar.json`, and `skills/*/SKILL.md`.
+- **`lintHooks` crash & JSON-form trap (`scripts/lib/lint/hooks.mjs`):**
+  guarded non-string `matcher` values against `TypeError: matcher.split is not
+  a function` and matched quoted `{"toolCall": ...}` in `injectSteps`.
+- **`manifest.mjs` `name !== dirName` parity:** relaxed directory-vs-manifest
+  name mismatch from hard `FAIL` to informational `note` to match `agy plugin
+  validate --strict` while keeping `plugin name valid` enforced.
+- **Agents, skills, & EN/RU docs:** updated `meta-hook-smith.md`,
+  `meta-payload-auditor.md`, `plugin-authoring.md`, `meta-{hooks,mcp,doctor,ship}`,
+  `README(.ru).md`, `docs/internals.md`, and all affected `docs/guides/*(.ru).md`
+  pairs in strict EN/RU lockstep (pinned `actions/setup-node` SHA, replaced
+  retired `gemini-3.8-flash-low`, updated `9` common hook fields & `PostToolUse`
+  `result`, removed hardcoded `v0.6.0`).
+
+### Backlog
+
+- Optional offline schema linter for Google Workspace companion manifests
+  (`binaries.json`, `policy.json`, `remote_auth.json`) once public schemas
+  stabilize.
+
 ## [0.7.1] — 2026-12-18
 
 Calibrated to **Google Antigravity `agy 1.6.0`** via live isolated `agy -p`

@@ -37,13 +37,15 @@ Run `create.mjs` and `lint.mjs` from this kit's install directory (`$KIT` =
      skill (see `meta-mcp`).
    - **Background daemon / scheduler / Aux Pane UI** ->
      `sidecars/<id>/sidecar.json`.
+   - **Color theme (`agy 1.6.1+`)** -> flat `themes/<id>.json` (max 32 themes, `<= 64 KiB` each, optional local wallpapers).
    - **Never use** `workflows/*.md`, `commands/`, or `agents/*.toml` in plugins.
 2. Scaffold the repository:
    ```bash
    node "$KIT/scripts/meta-kit.mjs" create <kebab-name> [--minimal] [--with-agents] [--with-sidecar] [--with-cli] [--manifest-layout root|dot-antigravity] [--dry-run]
    ```
    Combine `--minimal --with-cli` for the lightweight Google Workspace pattern
-   (bundled Node CLI + `auth.json` + skill, zero hooks or MCP overhead).
+   (bundled Node CLI + self-registering `$ANTIGRAVITY_APP_DATA_DIR/bin/<name>`
+   shim + `auth.json` + skill, zero hooks or MCP overhead).
 3. Know the flat `plugin.json` schema (`agy 1.5.17+`):
    - Supported fields: `name`, `displayName` (no leading `"Antigravity"`),
      `version`, `description`, `logo` (`assets/logo.svg`, square >=128x128),

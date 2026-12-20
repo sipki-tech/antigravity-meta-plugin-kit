@@ -126,12 +126,20 @@ Never hardcode real tokens (`ghp_`, `github_pat_`, `sk-`, `AIza`, `xoxb-`,
 Not every integration needs a long-running MCP process. Google's own Workspace
 plugins (`gcalendar`, `gdocs`, `gdrive`, `gsheets`, `gslides`) ship:
 
-1. A self-contained CLI binary or Node script in `scripts/` (or `bin/`).
+1. A self-contained CLI binary or Node script in `scripts/` plus a self-registering
+   executable shim (`skills/<name>-cli/scripts/<name>` symlinking into
+   `$ANTIGRAVITY_APP_DATA_DIR/bin/<name>`) so invoking bare `<name>` triggers
+   Credential Proxy injection (`"clis": ["<name>"]`), and optional `binaries.json`,
+   `policy.json`, and `remote_auth.json` companion manifests for compiled binaries.
 2. A declarative `auth.json` (OAuth2 or API key flow managed natively by
    Antigravity; since `1.5.29`, provider entries also accept
    `additionalAllowedUnauthenticatedHTTPHosts` for redirect hosts that must not
    receive credentials).
 3. A lean `SKILL.md` teaching the agent the exact CLI commands and flags.
+
+Also keep MCP tool-name prefixes `mcp_<plugin>_<server>_` at `<= 32` characters
+(`33–63` warns and fails `agy plugin validate --strict`; `>= 64` or characters
+outside `[A-Za-z0-9_-]` hard-error in `agy 1.5.25+` and `meta-kit lint --strict`).
 
 Choose **bundled CLI + skill** when operations are stateless request/response
 commands with small flags (scaffold directly with

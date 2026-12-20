@@ -3,7 +3,15 @@ import { readdirSync, readFileSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { parseFrontmatter } from "../frontmatter.mjs";
 import { KEBAB_RE, MAX_BODY_BYTES, WARN_BODY_BYTES } from "./constants.mjs";
-import { hasTrigger, isDir, isFile, readRegistryEntries, resolveInside } from "./helpers.mjs";
+import {
+  findExcludedBundleEntries,
+  hasExcludedBundleSegment,
+  hasTrigger,
+  isDir,
+  isFile,
+  readRegistryEntries,
+  resolveInside,
+} from "./helpers.mjs";
 
 export function lintSkills(dir, manifest, { ok, warn }) {
   const skillRoots = new Set();
@@ -40,19 +48,28 @@ export function lintSkills(dir, manifest, { ok, warn }) {
     const entries = readdirSync(root, { withFileTypes: true });
     const loose = [];
     for (const e of entries) {
+      if (e.name === ".DS_Store") continue;
       const full = join(root, e.name);
+      const relEntry = relative(dir, full);
+      if (hasExcludedBundleSegment(relEntry)) {
+        warn(
+          "skill path inside dot-prefixed or __pycache__ dir",
+          `${relEntry} is excluded from Marketplace bundles (agy 1.5.28+)`,
+        );
+        continue;
+      }
       if (isDir(full)) {
-        const checked = resolveInside(dir, relative(dir, full));
+        const checked = resolveInside(dir, relEntry);
         if (!checked.ok) {
-          warn("skill path escapes plugin root", `${relative(dir, full)} (${checked.reason})`);
+          warn("skill path escapes plugin root", `${relEntry} (${checked.reason})`);
           continue;
         }
         skillItems.push({
           dirName: e.name,
           skillFile: join(full, "SKILL.md"),
-          rel: relative(dir, full),
+          rel: relEntry,
         });
-      } else if (e.name !== ".DS_Store") {
+      } else {
         loose.push(e.name);
       }
     }
@@ -72,6 +89,12 @@ export function lintSkills(dir, manifest, { ok, warn }) {
   const seenNames = new Map();
 
   for (const s of skillItems) {
+    for (const badRel of findExcludedBundleEntries(join(dir, s.rel), dir)) {
+      warn(
+        "skill path inside dot-prefixed or __pycache__ dir",
+        `${badRel} is excluded from Marketplace bundles (agy 1.5.28+)`,
+      );
+    }
     if (!KEBAB_RE.test(s.dirName)) {
       warn("skill name style", `${s.dirName}: official style is lowercase-hyphenated`);
     }

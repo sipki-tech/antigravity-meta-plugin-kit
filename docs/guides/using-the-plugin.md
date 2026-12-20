@@ -8,7 +8,7 @@ diagnose, and ship plugins.
 
 ## Zero noise outside plugin projects
 
-`antigravity-meta-plugin-kit` `v0.6.0` is strictly non-intrusive:
+`antigravity-meta-plugin-kit` is strictly non-intrusive:
 
 - **Zero global hooks** — nothing runs on `PreToolUse`, `PostToolUse`, or
   `Stop` in unrelated repositories.

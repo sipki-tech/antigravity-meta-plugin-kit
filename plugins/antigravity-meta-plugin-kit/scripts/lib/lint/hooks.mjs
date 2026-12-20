@@ -9,6 +9,7 @@ import {
   MAX_HOOK_TIMEOUT,
 } from "./constants.mjs";
 import {
+  hasExcludedBundleSegment,
   isFailOpen,
   isFile,
   resolveInside,
@@ -194,6 +195,11 @@ export function lintHooks(dir, { ok, warn, info }) {
 
   const badMatchers = [];
   for (const l of leaves) {
+    if (l.matcher === null || l.matcher === undefined) continue;
+    if (typeof l.matcher !== "string") {
+      badMatchers.push(`${l.hookName}.${l.event}: matcher must be a string, got ${typeof l.matcher}`);
+      continue;
+    }
     if (l.matcher && l.matcher !== "*") {
       try {
         new RegExp(l.matcher);
@@ -261,6 +267,12 @@ export function lintHooks(dir, { ok, warn, info }) {
       warn("hook script path escapes plugin root", `${l.hookName}.${l.event}: ${rel} (${checked.reason})`);
       continue;
     }
+    if (hasExcludedBundleSegment(rel)) {
+      warn(
+        "hook script inside dot-prefixed or __pycache__ path",
+        `${l.hookName}.${l.event}: ${rel} is dropped from Marketplace bundles (agy 1.5.28+)`,
+      );
+    }
     const scriptFile = checked.path;
     if (!isFile(scriptFile)) {
       missingScripts.push(rel);
@@ -288,7 +300,11 @@ export function lintHooks(dir, { ok, warn, info }) {
           `${rel}: use nested systemMessage: { systemMessage: "..." }`,
         );
       }
-      if (/\binjectSteps\b/.test(code) && /\btoolCall\b/.test(code) && /\{\s*toolCall\s*:/.test(code)) {
+      if (
+        /\binjectSteps\b/.test(code) &&
+        /\btoolCall\b/.test(code) &&
+        /\{\s*["']?toolCall["']?\s*:/.test(code)
+      ) {
         warn(
           "hook injects toolCall step",
           `${rel}: injectSteps[{toolCall}] crashes the turn with exit 3 in agy 1.5.17`,

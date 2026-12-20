@@ -286,6 +286,82 @@ function runFastProbes(root) {
     );
   }
 
+  // 10. MCP tool-name 64-char prefix & charset limits (agy 1.5.25+)
+  {
+    const dir = join(root, "p-mcp-prefix");
+    wf(join(dir, "plugin.json"), { name: "p-mcp-prefix", version: "1.0.0", logo: "assets/logo.svg" });
+    wf(join(dir, "assets", "logo.svg"), VALID_SVG);
+    wf(join(dir, "mcp_config.json"), {
+      mcpServers: {
+        short: { command: "node", args: ["a.mjs"] },
+        "long-server-name-over-limit": { command: "node", args: ["b.mjs"] },
+        "bad.dot": { command: "node", args: ["c.mjs"] },
+      },
+    });
+    const r = agyValidate(dir, true);
+    const findings = r.parsed?.findings ?? [];
+    const hasWarnLong = findings.some(
+      (f) => f.severity === "warning" && /long-server-name-over-limit/.test(f.message),
+    );
+    const hasErrDot = findings.some(
+      (f) => f.severity === "error" && /bad\.dot/.test(f.message),
+    );
+    check(
+      "mcp_tool_name_prefix_limits",
+      r.status !== 0 && hasWarnLong && hasErrDot,
+      "prefix 33..63 warns (fails --strict) and invalid charset errors",
+      `exit ${r.status}, findings=${findings.map((f) => `${f.severity}:${f.message}`).join(" | ")}`,
+    );
+  }
+
+  // 11. Dot-prefixed & __pycache__ Marketplace drop warnings (agy 1.5.28+)
+  {
+    const dir = join(root, "p-dot-drop");
+    wf(join(dir, "plugin.json"), { name: "p-dot-drop", version: "1.0.0", logo: "assets/logo.svg" });
+    wf(join(dir, "assets", "logo.svg"), VALID_SVG);
+    wf(join(dir, "hooks.json"), {
+      "dot-h": {
+        PreToolUse: [
+          { matcher: "run_command", hooks: [{ type: "command", command: "node ./.hidden/h.mjs", timeout: 10 }] },
+        ],
+      },
+    });
+    wf(join(dir, ".hidden", "h.mjs"), "process.stdout.write('{}');\n");
+    const r = agyValidate(dir, true);
+    const msgs = (r.parsed?.findings ?? []).map((f) => f.message).join(" | ");
+    const pass = r.status !== 0 && /\.hidden|excluded|bundle|dot/i.test(msgs);
+    check(
+      "dot_and_pycache_marketplace_drop_warn",
+      pass,
+      "dot-prefixed script path warns and fails --strict",
+      `exit ${r.status}: ${msgs}`,
+    );
+  }
+
+  // 12. Native themes/*.json validation (agy 1.6.0+)
+  {
+    const dir = join(root, "p-themes");
+    wf(join(dir, "plugin.json"), { name: "p-themes", version: "1.0.0", logo: "assets/logo.svg" });
+    wf(join(dir, "assets", "logo.svg"), VALID_SVG);
+    wf(join(dir, "themes", "demo.json"), {
+      id: "demo",
+      label: "Demo Dark",
+      mode: "dark",
+      seeds: { background: "#111111", foreground: "#eeeeee", primary: "#4285f4" },
+    });
+    const r = agyValidate(dir, true);
+    const pass =
+      r.status === 0 &&
+      (r.parsed?.findings ?? []).length === 0 &&
+      r.parsed?.components?.themes === 1;
+    check(
+      "themes_validate",
+      pass,
+      "valid themes/demo.json passes --strict with components.themes=1",
+      `exit ${r.status}, components=${JSON.stringify(r.parsed?.components)}, findings=${JSON.stringify(r.parsed?.findings)}`,
+    );
+  }
+
   return results;
 }
 

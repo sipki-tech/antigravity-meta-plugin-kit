@@ -9,7 +9,7 @@ import {
   VALID_EXEC_POLICIES,
   VALID_MODEL_TIERS,
 } from "./constants.mjs";
-import { isDir, isFile, readRegistryEntries, resolveInside } from "./helpers.mjs";
+import { hasExcludedBundleSegment, isDir, isFile, readRegistryEntries, resolveInside } from "./helpers.mjs";
 
 export function collectAgentFiles(dir, { ok, warn }) {
   const mdFiles = [];
@@ -19,7 +19,16 @@ export function collectAgentFiles(dir, { ok, warn }) {
   const scanFolder = (folder) => {
     if (!isDir(folder)) return;
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      if (entry.name === ".DS_Store") continue;
       const full = join(folder, entry.name);
+      const relEntry = relative(dir, full);
+      if (hasExcludedBundleSegment(relEntry)) {
+        warn(
+          "agent path inside dot-prefixed or __pycache__ entry",
+          `${relEntry} is excluded from Marketplace bundles (agy 1.5.28+)`,
+        );
+        continue;
+      }
       if (isDir(full)) {
         const subMd = join(full, "agent.md");
         const subJson = join(full, "agent.json");

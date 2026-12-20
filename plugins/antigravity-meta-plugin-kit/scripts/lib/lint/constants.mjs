@@ -7,6 +7,13 @@ export const MAX_HOOK_TIMEOUT = 30;
 export const MAX_BODY_BYTES = 24000;
 export const WARN_BODY_BYTES = 20000;
 export const WARN_ALWAYS_ON_LINES = 150;
+export const MCP_PREFIX_WARN_LEN = 32;
+export const MCP_PREFIX_MAX_LEN = 64;
+export const MCP_PREFIX_CHARSET_RE = /^[A-Za-z0-9_-]+$/;
+export const MAX_THEME_BYTES = 64 * 1024;
+export const MAX_THEMES_PER_PLUGIN = 32;
+export const MAX_WALLPAPER_SVG_BYTES = 512 * 1024;
+export const MAX_WALLPAPER_RASTER_BYTES = 4 * 1024 * 1024;
 
 export const BUILTIN_MCP_COMMANDS = new Set(["node", "npx"]);
 
@@ -151,4 +158,5 @@ export const COMPONENT_NAMES = [
   "hooks.json",
   "mcp_config.json",
   "sidecars",
+  "themes",
 ];

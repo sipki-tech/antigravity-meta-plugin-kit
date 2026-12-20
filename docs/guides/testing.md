@@ -111,7 +111,7 @@ cp -R plugins/my-plugin "$WS/.agents/plugins/my-plugin"
 
 agy -p "Confirm which subagents and skills from my-plugin are visible." \
   --add-dir "$WS" \
-  --model gemini-3.8-flash-low \
+  --model gemini-4-carbon-low \
   --print-timeout 45s
 
 rm -rf "$WS"

@@ -1,6 +1,6 @@
 // Shared helper heuristics, symlink-safe stat wrappers, and containment checks.
-import { existsSync, realpathSync, statSync } from "node:fs";
-import { join, resolve, sep } from "node:path";
+import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
 import { readJsonc } from "../fsutil.mjs";
 import { GOOGLE_LOGO_DOMAINS } from "./constants.mjs";
 
@@ -18,6 +18,13 @@ export function isFile(p) {
   } catch {
     return false;
   }
+}
+
+// Detects dot-prefixed segments (excluding "." and "..") or "__pycache__" segments
+// dropped from Antigravity Marketplace bundles since agy 1.5.28.
+export function hasExcludedBundleSegment(relPath) {
+  const segs = String(relPath ?? "").split(/[\\/]+/).filter(Boolean);
+  return segs.some((seg) => (seg.startsWith(".") && seg !== "." && seg !== "..") || seg === "__pycache__");
 }
 
 // Resolves `relPath` against `rootDir` and verifies containment both lexically
@@ -214,6 +221,30 @@ export function isGoogleHttpsLogo(raw) {
   }
 }
 
+export function findExcludedBundleEntries(baseDir, pluginRoot) {
+  const hits = [];
+  const walk = (cur) => {
+    let entries;
+    try {
+      entries = readdirSync(cur, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (e.name === ".DS_Store") continue;
+      const full = join(cur, e.name);
+      const rel = relative(pluginRoot, full);
+      if (hasExcludedBundleSegment(rel)) {
+        hits.push(rel);
+        continue;
+      }
+      if (e.isDirectory()) walk(full);
+    }
+  };
+  walk(baseDir);
+  return hits;
+}
+
 export function readRegistryEntries(dir, filename, { ok, warn }) {
   const file = join(dir, filename);
   if (!isFile(file)) return [];
@@ -232,6 +263,12 @@ export function readRegistryEntries(dir, filename, { ok, warn }) {
     if (!checked.ok) {
       warn(`${filename} path escapes plugin root`, `${entry.path} (${checked.reason})`);
       continue;
+    }
+    if (hasExcludedBundleSegment(entry.path)) {
+      warn(
+        `${filename} path inside dot-prefixed or __pycache__ dir`,
+        `${entry.path} is excluded from Marketplace bundles (agy 1.5.28+)`,
+      );
     }
     if (!existsSync(checked.path)) {
       warn(`${filename} path missing`, entry.path);

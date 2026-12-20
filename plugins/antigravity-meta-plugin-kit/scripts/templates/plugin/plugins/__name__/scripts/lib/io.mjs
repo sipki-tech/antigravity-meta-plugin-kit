@@ -56,6 +56,13 @@ export function overwriteResponse(overwrite, reason) {
   };
 }
 
+// --- PostToolUse responses ---
+// Replaces or redacts the tool result seen by the model (agy 1.5.21+).
+// Pass "" to blank out the result; return SILENT ({}) to leave untouched.
+export function overwriteResultResponse(text) {
+  return { overwriteResult: String(text ?? "") };
+}
+
 // --- SessionStart / PreInvocation / PostInvocation responses ---
 // Canonical systemMessage step (nested object; replaces deprecated
 // ephemeralMessage). Set userMarkdown to render inline markdown for the user
@@ -98,8 +105,9 @@ export function continueStopResponse(reason) {
   return { decision: "continue", reason };
 }
 
-// Loop-prevention guard for Stop hooks. On agy 1.5.17+, live probes observed
-// `continuationActive` staying false on `executionNum > 0`, so check BOTH.
+// Loop-prevention guard for Stop hooks. `continuationActive` was fixed in
+// agy 1.6.0, but on agy 1.5.x it stayed false on `executionNum > 0`, so keep
+// checking BOTH for backward compatibility.
 export function isStopContinuation(input) {
   return Boolean(
     input?.continuationActive ||
@@ -180,8 +188,22 @@ export function hookEventNameOf(input) {
   return typeof input?.hookEventName === "string" ? input.hookEventName : "";
 }
 
+// Root conversation ID (agy 1.5.22+ / 1.6.0+, links child subagents to the parent turn).
+export function rootConversationIdOf(input) {
+  return typeof input?.rootConversationId === "string" ? input.rootConversationId : "";
+}
+
 export function toolCallIdOf(input) {
   return typeof input?.toolCall?.id === "string" ? input.toolCall.id : "";
+}
+
+// PostToolUse tool result payload (agy 1.5.22+).
+export function toolResultOf(input) {
+  if (typeof input?.result === "string") return input.result;
+  if (input?.result !== undefined && input?.result !== null) {
+    return safeSerialize(input.result, "");
+  }
+  return "";
 }
 
 export function commandLineOf(input) {

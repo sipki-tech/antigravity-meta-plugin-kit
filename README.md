@@ -81,7 +81,7 @@ agy plugin install plugins/my-plugin                   # install locally into An
 GitHub-hosted runners do not preinstall `agy`. Drop this step into any Antigravity plugin repository to enforce `agy --strict` parity and catch runtime blind spots on every PR:
 
 ```yaml
-- uses: actions/setup-node@v4
+- uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
   with:
     node-version: "22"
 - run: npm test
@@ -144,7 +144,7 @@ All five commands live behind `scripts/meta-kit.mjs` (direct `create.mjs`, `lint
 | `meta-kit create <name>` | Scaffold a tested, 100/100 scanner-ready plugin repo | `--minimal`, `--with-agents`, `--with-sidecar`, `--with-cli`, `--manifest-layout`, `--dir`, `--dry-run` |
 | `meta-kit lint <target>` | Offline strict lint for plugins **and** `marketplace.json` | `--strict`, `--json`, `--all` |
 | `meta-kit doctor` | Read-only audit of `~/.gemini/config/` & `.agents/` (collisions, symlinks, traps, 24 KB / 20k caps) | `--workspace <dir>`, `--home <dir>`, `--strict`, `--json` |
-| `meta-kit probe` | Verify your installed `agy` binary against 9 fast + 4 live contracts in `/tmp` | `--fast` (~2s), `--live`, `--model <id>`, `--json` |
+| `meta-kit probe` | Verify your installed `agy` binary against 12 fast + 4 live contracts in `/tmp` | `--fast` (~2s), `--live`, `--model <id>`, `--json` |
 | `meta-kit ship [target]` | Pre-flight security/hygiene gate, external scanners (`HOL plugin-scanner`), and awesome-list PR drafts | `--strict`, `--scan`, `--catalogs`, `--draft-prs`, `--skip-agy`, `--json` |
 
 <details>
@@ -274,7 +274,7 @@ Yes. Since Antigravity IDE `2.7.0` delegates directly to `agy --hub`, all three 
 Scripts and hooks run directly inside users' Antigravity sessions and CI runners. Zero dependencies means no `npm install`, no supply-chain bloat, and instant startup on Node >= 20.
 
 **Does installing this plugin interfere with unrelated projects?**
-No. `v0.6.0` ships zero global hooks and uses a single `trigger: model_decision` rule.
+No. This kit ships zero global hooks and uses a single `trigger: model_decision` rule.
 
 **Why did my subagent with `model: pro` not use Neon or Carbon?**
 Live probes on `agy 1.5.17 – 1.6.0` show `pro` resolves to `gemini-helium-tiered-xhigh` on `1.6.0` (`gemini-4-hydrogen-tiered-xhigh` on `1.5.17`) while `inherit` keeps the parent session's exact model (Neon, Carbon, Argon, or Claude). Use `model: inherit` (or omit `model:`) for heavyweight specialists.
@@ -285,7 +285,7 @@ Live probes on `agy 1.5.17 – 1.6.0` show `pro` resolves to `gemini-helium-tier
 npm test                                               # zero-dep node:test suite, incl. EN/RU parity & ship pre-flight
 npm run lint                                           # strict self-lint
 npm run ship                                           # strict pre-flight hygiene & agy validate
-npm run probe                                          # 9 fast validator contracts
+npm run probe                                          # 12 fast validator contracts
 npm run doctor                                         # local read-only environment audit
 agy plugin validate --strict --json plugins/antigravity-meta-plugin-kit
 ```

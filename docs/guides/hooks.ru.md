@@ -78,7 +78,7 @@ matcher-группы на плоских событиях дают жёстку�
 
 ### `SessionStart`
 
-- **Дополнительные поля stdin:** нет (только 8 общих полей).
+- **Дополнительные поля stdin:** нет (только 9 общих полей).
 - **Stdout:** `{}` (ничего не делать) или `{"injectSteps": [...]}` (обычно шаг
   `systemMessage` для инициализации контекста сессии).
 
@@ -108,11 +108,12 @@ fail-closed), а с `1.5.30` выход `0` с `{}` (без `decision`) по у�
 
 ### `PostToolUse`
 
-- **Дополнительные поля stdin:** `toolCall`, `stepIdx`, `error`.
-- **Stdout:** `{}` или `{"overwriteResult": "<string>"}`. С `agy 1.5.21` поле
-  `overwriteResult` заменяет или редактирует результат инструмента до передачи
-  модели (опустите, чтобы оставить как есть; `""` очищает вывод). Исходный вывод
-  инструмента в `stdin` хука не передаётся.
+- **Дополнительные поля stdin:** `toolCall`, `stepIdx`, `error`, `result`
+  (`agy 1.5.22+`, читается через `toolResultOf(input)`).
+- **Stdout:** `{}` или `{"overwriteResult": "<string>"}`
+  (`overwriteResultResponse(text)`). С `agy 1.5.21` поле `overwriteResult`
+  заменяет или редактирует результат инструмента до передачи модели (опустите,
+  чтобы оставить как есть; `""` очищает вывод).
 
 ### `PreInvocation` и `PostInvocation`
 
@@ -147,9 +148,12 @@ fail-closed), а с `1.5.30` выход `0` с `{}` (без `decision`) по у�
 
 ## Fail-open обработчики на `io.mjs`
 
-Упавший хук (ненулевой exit code, синтаксическая ошибка, необработанное
-исключение или обрезанный stdout) ломает сессию пользователя. Каждый
-сгенерированный плагин поставляет zero-dep модуль `scripts/lib/io.mjs`:
+На `agy 1.5.17–1.5.24` (а для обязательных корпоративных хуков `PreToolUse` на
+всех версиях) упавший хук (ненулевой exit code, синтаксическая ошибка,
+необработанное исключение или обрезанный stdout) ломает ход; даже с нативным
+fail-open `1.5.25+` для пользовательских хуков тихий краш незаметно отключает
+проверки. Каждый сгенерированный плагин поставляет zero-dep модуль
+`scripts/lib/io.mjs`:
 
 ```js
 #!/usr/bin/env node
@@ -184,11 +188,13 @@ runHook((input) => {
 Экспорты `io.mjs`:
 - **PreToolUse:** `ALLOW`, `denyResponse`, `askResponse`, `forceAskResponse`,
   `overwriteResponse`
+- **PostToolUse:** `SILENT`, `overwriteResultResponse`
 - **Session / Invocation:** `SILENT`, `systemMessageResponse`, `injectResponse`,
   `errorTerminateResponse`, `forceContinueResponse`
 - **Stop:** `STOP_ALLOW`, `continueStopResponse`, `isStopContinuation`
-- **Адаптеры ввода:** `hookEventNameOf`, `toolCallIdOf`, `commandLineOf`,
-  `promptTextOf`, `transcriptPathOf`, `cwdOf`, `editedFileOf`
+- **Адаптеры ввода:** `hookEventNameOf`, `rootConversationIdOf`, `toolCallIdOf`,
+  `toolResultOf`, `commandLineOf`, `promptTextOf`, `transcriptPathOf`, `cwdOf`,
+  `editedFileOf`
 
 ## Подтверждённые runtime-ловушки
 

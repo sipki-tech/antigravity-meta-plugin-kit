@@ -257,10 +257,11 @@ configured.
   - Undocumented `auto_approve` and `deny_unless_prior_grant` also work in
     `1.5.17`; legacy `allow_tool`/`deny_reason` fallback still works in `1.5.17`
     but is superseded by `decision`/`reason`.
-- **`PostToolUse`:** input adds `toolCall`, `stepIdx`, `error`. Output `{}` or
-  `{"overwriteResult": "<string>"}` (`[OFFICIAL 2026-12]` supported since
-  `1.5.21` — replaces/redacts the tool result seen by the model; omit to leave
-  untouched, `""` to blank out).
+- **`PostToolUse`:** input adds `toolCall`, `stepIdx`, `error`, `result`
+  (`1.5.22+`, verified live on `agy 1.6.1` including `invoke_subagent` child
+  `conversationId` output). Output `{}` or `{"overwriteResult": "<string>"}`
+  (`[OFFICIAL 2026-12]` supported since `1.5.21` — replaces/redacts the tool
+  result seen by the model; omit to leave untouched, `""` to blank out).
 - **`PreInvocation` & `PostInvocation`:** input adds `invocationNum`,
   `initialNumSteps`. Output: `{"injectSteps": [...], "terminationBehavior":
   ""|"terminate"|"force_continue"}` (`force_continue` is `PostInvocation`
@@ -317,14 +318,31 @@ configured.
   return clean plain-text `content`.
 - **CLI + `auth.json` alternative** `[OBSERVED 2026-11]` / `[OFFICIAL 2026-12]`:
   Google's own Workspace plugins (`gcalendar`, `gdocs`, `gdrive`, `gsheets`,
-  `gslides`) ship a self-contained CLI in `scripts/` (or `bin/`) + `auth.json`
+  `gslides`) ship a self-contained CLI in `scripts/` (or `bin/` via a
+  self-registering `$ANTIGRAVITY_APP_DATA_DIR/bin/<cli>` shim matching
+  `auth.json`'s `"clis": ["<cli>"]`), optional `binaries.json` (per-platform
+  download URLs + SHA-256), `policy.json` (fine-grained command permission
+  rules), `remote_auth.json` (cloud `--remote-agent` OAuth2 subset), `auth.json`
   (OAuth2 / API key: `providers.<id>.{type, domains, clis,
   additionalAllowedUnauthenticatedHTTPHosts?, oauth2?, delivery, env,
   identity?}`; `additionalAllowedUnauthenticatedHTTPHosts` added in `1.5.29`) +
   a lean `SKILL.md` instead of an MCP server. **Validator blind spot:** `agy
-  plugin validate --strict` still skips `auth.json` validation on `1.6.0`
+  plugin validate --strict` still skips `auth.json` validation on `1.6.1`
   (malformed providers return `findings: []`) — `lint.mjs` validates
   `auth.json` automatically.
+- **Themes (`themes/*.json`, `agy 1.6.0+`)** `[OFFICIAL 2026-12]`: flat 1-level
+  scan of `themes/*.json` (max `32` themes, max `65,536` bytes per file, JSONC
+  allowed; subdirectories and non-`.json` files warn). Allowed top-level keys:
+  `$schema`, `id`, `label` (built-in labels reserved), `mode` (`light` | `dark`),
+  `seeds` (core opaque `#rgb`/`#rrggbb` + extra `#rgb`/`#rrggbb`/`#rrggbbaa`),
+  `syntax` (Prism token hex colors), and `wallpapers.{home,chat,chatColumn}`
+  (`.svg <= 512 KiB`, `.webp`/`.png`/`.jpg`/`.jpeg <= 4 MiB`, `rendering`,
+  `0 < opacity <= 1`). Validated offline by `scripts/lib/lint/themes.mjs`.
+- **Workspace roots & registries (`agy 1.5.30+`)** `[OFFICIAL 2026-12]`:
+  discovery walks up to `.git` OR non-colocated Jujutsu `.jj` roots and honors
+  `{plugins,skills,rules,agents}.json` registries (with `entries`, `inherits`,
+  `include_only`, `exclude`). Global plugin skills and `~/.agents/skills` are
+  co-loaded into `<skills>` rather than silently shadowed.
 - **Sidecars (`sidecars/<id>/sidecar.json` or root `sidecars.json`)**
   `[OFFICIAL 2026-11]`: namespaced `<plugin>/<id>`; `command` XOR `builtin`
   (`"schedule"` with `CRON_TZ`), `args`, `env`, `restart_policy`

@@ -89,10 +89,12 @@ const HIGH_CONFIDENCE_PATTERNS = [
 // Matches literal secret-shaped key/value pairs that trip external catalog
 // scanners (including inside tests and SKILL.md examples).
 const LITERAL_CREDENTIAL_ASSIGN_RE = new RegExp(
-  "(?:^|[\\s,{`\"'\\(\\[])([A-Z][A-Z0-9_]*(?:_API_KEY|_SECRET|_TOKEN|_PASSWORD|_PASSWD|_PRIVATE_KEY)|API_KEY|AUTH_TOKEN|ACCESS_TOKEN|SECRET_KEY)\\s*[:=]\\s*[\"']([^\"'\\n]{4,})[\"']",
+  "(?:^|[\\s,{`\"'\\(\\[])([A-Z][A-Z0-9_]*(?:_API_KEY|_SECRET|_TOKEN|_PASSWORD|_PASSWD|_PRIVATE_KEY)|API_KEY|AUTH_TOKEN|ACCESS_TOKEN|SECRET_KEY)[\"']?\\s*[:=]\\s*[\"']([^\"'\\n]{4,})[\"']",
 );
-const LITERAL_BEARER_RE = /\bAuthorization["']?\s*:\s*["']Bearer\s+[A-Za-z0-9._-]{16,}["']/;
+const LITERAL_BEARER_RE = /\bAuthorization["']?\s*:\s*["']Bearer\s+(?!\$\{)[A-Za-z0-9._-]{16,}["']/;
 const SAFE_CREDENTIAL_VALUES = new Set(["true", "false", "null", "undefined", "none", "optional"]);
+const PLACEHOLDER_CREDENTIAL_RE =
+  /^(?:\$\{[^}]+\}|\{[A-Za-z0-9_.-]+\}|\{\{[A-Za-z0-9_.-]+\}\}|<[A-Za-z0-9_.-]+>)$/;
 
 export function loadCatalogRegistry(registryPath = REGISTRY_PATH) {
   const raw = readFileSync(registryPath, "utf8");
@@ -285,7 +287,11 @@ function scanRepoSecretsAndCode(repoRoot, files) {
         const m = LITERAL_CREDENTIAL_ASSIGN_RE.exec(line);
         if (m) {
           const val = m[2].trim();
-          if (val && !SAFE_CREDENTIAL_VALUES.has(val.toLowerCase())) {
+          if (
+            val &&
+            !SAFE_CREDENTIAL_VALUES.has(val.toLowerCase()) &&
+            !PLACEHOLDER_CREDENTIAL_RE.test(val)
+          ) {
             secretHits.push({
               file: rel,
               line: i + 1,
@@ -625,20 +631,69 @@ export function shipCheck(target = ".", options = {}) {
         if (missingMeta.length > 0) {
           warn(`marketplace metadata (${relPayload})`, `missing ${missingMeta.join(", ")}`);
         }
-        if (!existsSync(join(pDir, "README.md"))) {
+        const payloadReadme = join(pDir, "README.md");
+        if (!existsSync(payloadReadme)) {
           warn(`plugin payload README.md (${relPayload})`, "add README.md inside the plugin directory for Marketplace UI");
+        } else if (/\bTODO\b/.test(readFileSync(payloadReadme, "utf8"))) {
+          warn(
+            `unreplaced TODO in ${relative(repoRoot, payloadReadme)}`,
+            "replace TODO placeholders before publishing",
+          );
         }
         const manifestText = readFileSync(found.manifestFile, "utf8");
         if (/\bTODO\b/.test(manifestText)) {
           warn(`unreplaced TODO in ${relative(repoRoot, found.manifestFile)}`, "replace TODO placeholders before publishing");
         }
+
+        const scanPayloadTodos = (subDir, matcher, re = /\bTODO\b/) => {
+          const base = join(pDir, subDir);
+          if (!existsSync(base)) return;
+          let entries;
+          try {
+            entries = readdirSync(base, { withFileTypes: true });
+          } catch {
+            return;
+          }
+          for (const e of entries) {
+            const full = join(base, e.name);
+            const target = matcher(e, full);
+            if (!target || !existsSync(target)) continue;
+            try {
+              if (re.test(readFileSync(target, "utf8"))) {
+                warn(
+                  `unreplaced TODO in ${relative(repoRoot, target)}`,
+                  "replace TODO placeholders before publishing",
+                );
+              }
+            } catch {
+              // Ignore unreadable entries
+            }
+          }
+        };
+
+        scanPayloadTodos("rules", (e, full) => (e.isFile() && e.name.endsWith(".md") ? full : null));
+        scanPayloadTodos("agents", (e, full) => {
+          if (e.isFile() && e.name.endsWith(".md")) return full;
+          if (e.isDirectory()) return join(full, "agent.md");
+          return null;
+        });
+        scanPayloadTodos("sidecars", (e, full) => (e.isDirectory() ? join(full, "sidecar.json") : null));
+        // Use placeholder-specific TODO pattern on skills so meta-skills discussing "`TODO` placeholders" stay clean
+        scanPayloadTodos(
+          "skills",
+          (e, full) => (e.isDirectory() ? join(full, "SKILL.md") : null),
+          /\bTODO(?:-[A-Za-z0-9_-]+|:)/,
+        );
       }
     }
   }
 
   // 2. Repository-level docs & supply-chain hygiene
-  const hasLicense = LICENSE_NAMES.some((f) => existsSync(join(repoRoot, f)));
-  ok("LICENSE present", hasLicense, hasLicense ? "" : "add LICENSE at repo root (+3 pts in catalog scanners)");
+  const foundLicense = LICENSE_NAMES.find((f) => existsSync(join(repoRoot, f)));
+  ok("LICENSE present", Boolean(foundLicense), foundLicense ? "" : "add LICENSE at repo root (+3 pts in catalog scanners)");
+  if (foundLicense && /\bTODO\b/.test(readFileSync(join(repoRoot, foundLicense), "utf8"))) {
+    warn(`unreplaced TODO in ${foundLicense}`, "replace TODO-your-name copyright holder before publishing");
+  }
 
   const readmePath = join(repoRoot, "README.md");
   const hasReadme = existsSync(readmePath);

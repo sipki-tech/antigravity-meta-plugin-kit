@@ -3,15 +3,37 @@ import { readdirSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { readJsonc } from "../fsutil.mjs";
 import { ALLOWED_SIDECAR_KEYS, VALID_RESTART_POLICIES } from "./constants.mjs";
-import { isDir, isFile, readRegistryEntries, resolveInside } from "./helpers.mjs";
+import {
+  findExcludedBundleEntries,
+  hasExcludedBundleSegment,
+  isDir,
+  isFile,
+  readRegistryEntries,
+  resolveInside,
+} from "./helpers.mjs";
 
 export function lintSidecars(dir, { ok, warn }) {
   const sidecarFiles = [];
   const scanSidecarsDir = (base) => {
     if (!isDir(base)) return;
     for (const entry of readdirSync(base, { withFileTypes: true })) {
+      if (entry.name === ".DS_Store") continue;
       const sub = join(base, entry.name);
+      const relSub = relative(dir, sub);
+      if (hasExcludedBundleSegment(relSub)) {
+        warn(
+          "sidecar path inside dot-prefixed or __pycache__ entry",
+          `${relSub} is excluded from Marketplace bundles (agy 1.5.28+)`,
+        );
+        continue;
+      }
       if (!isDir(sub)) continue;
+      for (const badRel of findExcludedBundleEntries(sub, dir)) {
+        warn(
+          "sidecar path inside dot-prefixed or __pycache__ entry",
+          `${badRel} is excluded from Marketplace bundles (agy 1.5.28+)`,
+        );
+      }
       const cfg = join(sub, "sidecar.json");
       if (isFile(cfg)) {
         const checked = resolveInside(dir, relative(dir, cfg));

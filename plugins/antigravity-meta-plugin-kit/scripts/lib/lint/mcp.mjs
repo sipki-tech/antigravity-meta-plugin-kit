@@ -1,7 +1,13 @@
 // MCP server configuration validation (`mcp_config.json`).
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { readJsonc } from "../fsutil.mjs";
-import { BUILTIN_MCP_COMMANDS, SECRET_KEY_RE } from "./constants.mjs";
+import {
+  BUILTIN_MCP_COMMANDS,
+  MCP_PREFIX_CHARSET_RE,
+  MCP_PREFIX_MAX_LEN,
+  MCP_PREFIX_WARN_LEN,
+  SECRET_KEY_RE,
+} from "./constants.mjs";
 import { isFile } from "./helpers.mjs";
 
 const LITERAL_SECRET_VALUE_RE =
@@ -17,7 +23,11 @@ function looksLikeLiteralSecret(key, value) {
   return SECRET_KEY_RE.test(key) && value.length >= 16;
 }
 
-export function lintMcp(dir, { ok, warn }) {
+export function lintMcp(dir, manifestOrCtx, maybeCtx) {
+  const manifest = maybeCtx ? manifestOrCtx : null;
+  const { ok, warn } = maybeCtx ?? manifestOrCtx;
+  const pluginName =
+    typeof manifest?.name === "string" && manifest.name.trim() ? manifest.name.trim() : basename(dir);
   const mcpFile = join(dir, "mcp_config.json");
   if (!isFile(mcpFile)) return;
   const parsed = readJsonc(mcpFile);
@@ -53,9 +63,27 @@ export function lintMcp(dir, { ok, warn }) {
   }
 
   const badServers = [];
+  const badPrefixes = [];
   const riskyCommands = [];
 
   for (const [srvName, def] of Object.entries(mcp.mcpServers)) {
+    const prefix = `mcp_${pluginName}_${srvName}_`;
+    if (!MCP_PREFIX_CHARSET_RE.test(prefix)) {
+      badPrefixes.push(
+        `server "${srvName}": prefix "${prefix}" contains characters outside [A-Za-z0-9_-] (none of its tools will load in agy 1.5.25+)`,
+      );
+    } else if (prefix.length >= MCP_PREFIX_MAX_LEN) {
+      badPrefixes.push(
+        `server "${srvName}": prefix "${prefix}" is ${prefix.length} chars (>= ${MCP_PREFIX_MAX_LEN}; 0 chars remain for tool names in agy 1.5.25+)`,
+      );
+    } else if (prefix.length > MCP_PREFIX_WARN_LEN) {
+      const remaining = MCP_PREFIX_MAX_LEN - prefix.length;
+      warn(
+        `mcp server "${srvName}" tool-name prefix exceeds ${MCP_PREFIX_WARN_LEN} chars`,
+        `prefix "${prefix}" is ${prefix.length} chars (tools longer than ${remaining} chars won't load; shorten plugin or server name)`,
+      );
+    }
+
     if (!def || typeof def !== "object" || Array.isArray(def)) {
       badServers.push(`${srvName}: expected server object`);
       continue;
@@ -185,6 +213,11 @@ export function lintMcp(dir, { ok, warn }) {
   }
 
   ok("mcp servers well-formed", badServers.length === 0, badServers.join("; ") || "ok");
+  ok(
+    "mcp server tool-name prefixes valid",
+    badPrefixes.length === 0,
+    badPrefixes.join("; ") || `all prefixes valid and < ${MCP_PREFIX_MAX_LEN} chars`,
+  );
   ok(
     "mcp: non-builtin commands ship disabled",
     riskyCommands.length === 0,

@@ -30,8 +30,10 @@ Antigravity ищет манифест плагина в трёх путях (о�
 - **Не держите два манифеста** в одном плагине — затенённый манифест выдаёт
   warning и роняет `agy plugin validate --strict`.
 - **Компоненты ВСЕГДА лежат в корне плагина** (`skills/`, `rules/`, `agents/`,
-  `hooks.json`, `mcp_config.json`, `sidecars/`, `assets/`), даже если сам
-  манифест находится в `.antigravity-plugin/plugin.json`.
+  `hooks.json`, `mcp_config.json`, `sidecars/`, `themes/`, `assets/`), даже если
+  сам манифест находится в `.antigravity-plugin/plugin.json`. Не кладите
+  компоненты или скрипты в папки с точкой и `__pycache__` (вырезаются из
+  Marketplace-бандлов с `agy 1.5.28`).
 
 Обе раскладки поддерживаются в `create.mjs`:
 
@@ -103,7 +105,8 @@ node scripts/create.mjs my-plugin --manifest-layout dot-antigravity
 Antigravity загружает кастомизации по строгому приоритету (от высшего к низшему):
 
 1. **Воркспейс:** `.agents/` (и `.agent/`, `_agents/`, `_agent/`) вверх от CWD
-   до корня репозитория — как `.agents/plugins/<name>/`, так и плоские
+   до корня репозитория (`.git` или Jujutsu `.jj`, добавлено в `1.5.30`) — как
+   `.agents/plugins/<name>/`, так и плоские
    `.agents/{skills,rules,agents,hooks.json,mcp_config.json}`. В неинтерактивном
    `agy -p` нужен флаг `--add-dir <project>`.
 2. **Объявленные JSON-реестры воркспейса:** `.agents/{plugins,skills,rules,agents,sidecars}.json`

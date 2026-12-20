@@ -1,6 +1,6 @@
 ---
 trigger: model_decision
-description: Apply ONLY when creating, editing, linting, auditing, or testing a Google Antigravity plugin payload (plugin.json, hooks.json, skills/*/SKILL.md, agents/*.md, rules/*, mcp_config.json, sidecars/*).
+description: Apply ONLY when creating, editing, linting, auditing, or testing a Google Antigravity plugin payload (plugin.json, hooks.json, skills/*/SKILL.md, agents/*.md, rules/*, mcp_config.json, sidecars/*, themes/*).
 ---
 # Antigravity plugin authoring invariants
 

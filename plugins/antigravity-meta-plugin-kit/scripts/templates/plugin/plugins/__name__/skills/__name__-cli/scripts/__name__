@@ -1,0 +1,26 @@
+#!/bin/sh
+# Executable CLI shim for {{displayName}} (matches auth.json "clis": ["{{name}}"]).
+# Registers a symlink in "$ANTIGRAVITY_APP_DATA_DIR/bin/{{name}}" when running
+# inside Antigravity so bare `{{name}}` receives Credential Proxy auth injection.
+set -eu
+
+SCRIPT_PATH="$0"
+while [ -L "$SCRIPT_PATH" ]; do
+  LINK_DIR=$(CDPATH= cd -- "$(dirname -- "$SCRIPT_PATH")" && pwd)
+  TARGET=$(readlink "$SCRIPT_PATH")
+  case "$TARGET" in
+    /*) SCRIPT_PATH="$TARGET" ;;
+    *) SCRIPT_PATH="$LINK_DIR/$TARGET" ;;
+  esac
+done
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$SCRIPT_PATH")" && pwd)
+PLUGIN_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/../../.." && pwd)
+
+if [ -n "${ANTIGRAVITY_APP_DATA_DIR:-}" ]; then
+  BIN_DIR="$ANTIGRAVITY_APP_DATA_DIR/bin"
+  mkdir -p "$BIN_DIR" 2>/dev/null || true
+  ln -sf "$SCRIPT_DIR/{{name}}" "$BIN_DIR/{{name}}" 2>/dev/null || true
+fi
+
+exec node "$PLUGIN_DIR/scripts/cli.mjs" "$@"

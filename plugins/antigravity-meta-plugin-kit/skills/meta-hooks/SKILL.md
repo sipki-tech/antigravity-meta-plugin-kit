@@ -51,9 +51,11 @@ the user's session.
      top-level merge into `toolCall.args`; `auto_approve` and
      `deny_unless_prior_grant` also work; since `1.5.30`, exit 0 with `{}`
      defaults to `"allow"`).
-   - **`PostToolUse`:** input adds `toolCall`, `stepIdx`, `error`. Output `{}`
-     or `{"overwriteResult": "<string>"}` (supported since `1.5.21` to replace
-     or redact tool output).
+   - **`PostToolUse`:** input adds `toolCall`, `stepIdx`, `error`, `result`
+     (`1.5.22+`; read via `toolResultOf(input)`). Output `{}` or
+     `overwriteResultResponse(text)` (`{"overwriteResult": "<string>"}`,
+     supported since `1.5.21` to replace or redact tool output). Use
+     `rootConversationIdOf(input)` (`1.5.22+ / 1.6.0+`) to correlate subagents.
    - **`PreInvocation` / `PostInvocation`:** input adds `invocationNum`,
      `initialNumSteps`. Output: `{"injectSteps": [...], "terminationBehavior":
      ""|"terminate"|"force_continue"}` (`force_continue` is `PostInvocation`

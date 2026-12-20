@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -230,4 +230,74 @@ test("doctor.mjs CLI works with --home, --workspace, and --json", () => {
   const parsed = JSON.parse(res.stdout);
   assert.equal(parsed.strictPass, true);
   assert.equal(parsed.counts.pluginsEnabled, 1);
+});
+
+test("doctor supports .jj repo roots, JSON registries (inherits/exclude/escape), co-loaded wording, and 0600 mcp advisory", () => {
+  const root = freshDir();
+  const home = join(root, "home");
+  const repo = join(root, "jj-repo");
+  const nestedWs = join(repo, "packages", "app");
+  mkdirSync(join(repo, ".jj"), { recursive: true });
+  mkdirSync(nestedWs, { recursive: true });
+
+  // External registry targets + workspace registry using inherits/exclude/escape
+  const sharedSkillDir = join(repo, "custom-skills");
+  wf(
+    join(sharedSkillDir, "keep-me", "SKILL.md"),
+    "---\nname: keep-me\ndescription: Kept. Use when testing.\n---\nBody\n",
+  );
+  wf(
+    join(sharedSkillDir, "skip-me", "SKILL.md"),
+    "---\nname: skip-me\ndescription: Skipped. Use when testing.\n---\nBody\n",
+  );
+  wf(join(repo, ".agents", "base-skills.json"), {
+    entries: [{ path: "../custom-skills", exclude: ["skip-me"] }],
+  });
+  wf(join(repo, ".agents", "skills.json"), {
+    inherits: [{ path: ".agents/base-skills.json" }],
+    entries: [{ path: "../../outside-escape" }],
+  });
+
+  // Global co-loaded skill collision (global plugin vs ~/.agents/skills)
+  const gPlugin = join(home, ".gemini", "config", "plugins", "alpha");
+  createCleanPlugin(gPlugin, "alpha");
+  wf(
+    join(home, ".agents", "skills", "alpha-demo", "SKILL.md"),
+    "---\nname: alpha-demo\ndescription: Duplicate global. Use when testing.\n---\nBody\n",
+  );
+
+  // Installed mcp_config.json with headers and loose 0644 permissions -> info advisory
+  const mcpPath = join(gPlugin, "mcp_config.json");
+  wf(mcpPath, {
+    mcpServers: {
+      srv: {
+        url: "https://example.com/mcp",
+        headers: { Authorization: "Bearer ${env:API_TOKEN}" },
+      },
+    },
+  });
+  if (process.platform !== "win32") chmodSync(mcpPath, 0o644);
+
+  const report = runDoctor({ homeDir: home, workspaceDir: nestedWs });
+  // 3 skills total: keep-me (via .jj root skills.json inherits, with skip-me excluded) + alpha-demo (global plugin) + alpha-demo (~/.agents/skills)
+  assert.equal(report.counts.skills, 3, JSON.stringify({ counts: report.counts, findings: report.findings }));
+  assert.ok(
+    report.findings.some((f) => f.category === "registry" && f.message.includes("escapes repository root")),
+    JSON.stringify(report.findings),
+  );
+  const col = report.findings.find((f) => f.category === "collision" && f.subject === "skill:alpha-demo");
+  assert.ok(col && col.message.includes("co-loaded"), `expected co-loaded wording, got ${JSON.stringify(col)}`);
+  if (process.platform !== "win32") {
+    assert.ok(
+      report.findings.some((f) => f.category === "permissions" && f.severity === "info"),
+      JSON.stringify(report.findings),
+    );
+    chmodSync(mcpPath, 0o600);
+    const tight = runDoctor({ homeDir: home, workspaceDir: nestedWs });
+    assert.equal(
+      tight.findings.some((f) => f.category === "permissions"),
+      false,
+      "0600 mcp_config.json should not trigger permissions advisory",
+    );
+  }
 });

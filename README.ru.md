@@ -81,7 +81,7 @@ agy plugin install plugins/my-plugin                   # локальная ус
 На раннерах GitHub Actions нет предустановленного `agy`. Добавьте этот шаг в любой репозиторий плагина, чтобы ловить ошибки схемы и runtime-ловушки на каждом PR:
 
 ```yaml
-- uses: actions/setup-node@v4
+- uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
   with:
     node-version: "22"
 - run: npm test
@@ -144,7 +144,7 @@ my-plugin/
 | `meta-kit create <name>` | Генерация готового 100/100 репозитория плагина | `--minimal`, `--with-agents`, `--with-sidecar`, `--with-cli`, `--manifest-layout`, `--dir`, `--dry-run` |
 | `meta-kit lint <target>` | Офлайн строгий линт плагинов **и** `marketplace.json` | `--strict`, `--json`, `--all` |
 | `meta-kit doctor` | Read-only аудит `~/.gemini/config/` и `.agents/` (коллизии, симлинки, ловушки, лимиты 24 КБ / 20k) | `--workspace <dir>`, `--home <dir>`, `--strict`, `--json` |
-| `meta-kit probe` | Проверка локального `agy` по 9 быстрым + 4 живым контрактам в `/tmp` | `--fast` (~2с), `--live`, `--model <id>`, `--json` |
+| `meta-kit probe` | Проверка локального `agy` по 12 быстрым + 4 живым контрактам в `/tmp` | `--fast` (~2с), `--live`, `--model <id>`, `--json` |
 | `meta-kit ship [target]` | Предрелизный гейт безопасности/гигиены, внешние сканеры (`HOL plugin-scanner`) и черновики PR в каталоги | `--strict`, `--scan`, `--catalogs`, `--draft-prs`, `--skip-agy`, `--json` |
 
 <details>
@@ -274,7 +274,7 @@ always_on rules budget: ~168/20000 tokens (669 B across 1 file(s))
 Скрипты и хуки запускаются прямо внутри пользовательских сессий и на раннерах CI. Ноль зависимостей — это мгновенный старт на Node >= 20 без `npm install` и лишней поверхности атаки.
 
 **Мешает ли установка плагина обычным проектам?**
-Нет. В `v0.6.0` нет глобальных хуков, а единственное правило использует `trigger: model_decision`.
+Нет. В этом ките нет глобальных хуков, а единственное правило использует `trigger: model_decision`.
 
 **Почему субагент с `model: pro` не запускается на Neon или Carbon?**
 Живые пробы на `agy 1.5.17 – 1.6.0` показали, что `pro` мапится на `gemini-helium-tiered-xhigh` в `1.6.0` (`gemini-4-hydrogen-tiered-xhigh` в `1.5.17`), тогда как `inherit` сохраняет точную модель родителя (Neon, Carbon, Argon или Claude). Для сильных специалистов используйте `model: inherit` (или опустите `model:`).
@@ -285,7 +285,7 @@ always_on rules budget: ~168/20000 tokens (669 B across 1 file(s))
 npm test                                               # zero-dep тесты node:test, включая паритет EN/RU и ship pre-flight
 npm run lint                                           # строгий самолинт
 npm run ship                                           # строгий pre-flight гигиены и agy validate
-npm run probe                                          # 9 быстрых валидаторных контрактов
+npm run probe                                          # 12 быстрых валидаторных контрактов
 npm run doctor                                         # локальный read-only аудит среды
 agy plugin validate --strict --json plugins/antigravity-meta-plugin-kit
 ```

@@ -25,7 +25,7 @@ const TEXT_EXTS = new Set([
   ".txt",
   ".sh",
 ]);
-const TEXT_NAMES = new Set(["_gitignore", "_package.json", "_package-lock.json", "LICENSE"]);
+const TEXT_NAMES = new Set(["_gitignore", "_package.json", "_package-lock.json", "LICENSE", "__name__"]);
 
 export function validatePluginName(name) {
   if (!name) return "plugin name is required";

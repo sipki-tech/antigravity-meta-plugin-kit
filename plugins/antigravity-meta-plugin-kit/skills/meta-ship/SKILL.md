@@ -38,8 +38,8 @@ The curated catalog & scanner registry lives in `$KIT/scripts/data/catalogs.json
      - `.github/dependabot.yml` monitoring `github-actions` and `npm`.
      - Dependency lockfile (`package-lock.json` / `pnpm-lock.yaml` / `yarn.lock`) alongside `package.json`.
      - All third-party `uses:` in `.github/workflows/*.yml` pinned to full **40-character commit SHAs** (never mutable `@v4`), no `permissions: write-all`, no untrusted `pull_request_target` head checkout.
-     - Zero `.env` files, zero `eval()`/`new Function()`, zero hardcoded secrets or scanner-tripwire literals in source, docs, or test fixtures.
-     - Marketplace metadata in `plugin.json` (`displayName` without leading `"Antigravity"`, `logo`, `description`, `homepage`/`repository`, `suggestedPrompts` 1–3, zero `TODO` placeholders).
+     - Zero `.env` files, zero `eval()`/`new Function()`, zero hardcoded secrets or scanner-tripwire literals (including JSON `"KEY": "value"`) in source, docs, or test fixtures.
+     - Marketplace metadata in `plugin.json` (`displayName` without leading `"Antigravity"`, `logo`, `description`, `homepage`/`repository`, `suggestedPrompts` 1–3) and zero unreplaced `TODO` placeholders across `plugin.json`, `LICENSE`, root & payload `README.md`, `SECURITY.md`, `rules/`, `agents/`, `sidecars/`, and `skills/`.
    - **External catalog scanners (`--scan`):** auto-runs `plugin-scanner==3.57.0` via `uvx` or `pipx` (`min_score: 75`) and reports exact score + findings locally before you ever push a PR.
    - Fix **every** failing check or scanner finding locally before tagging or submitting anywhere.
 

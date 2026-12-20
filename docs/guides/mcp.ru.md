@@ -127,11 +127,20 @@ Antigravity применяет строгие асимметричные пра�
 Workspace-плагины Google (`gcalendar`, `gdocs`, `gdrive`, `gsheets`, `gslides`)
 поставляют:
 
-1. Самодостаточный CLI или Node-скрипт в `scripts/` (или `bin/`).
+1. Самодостаточный CLI или Node-скрипт в `scripts/` плюс саморегистрирующийся
+   исполняемый шим (`skills/<name>-cli/scripts/<name>`, создающий симлинк в
+   `$ANTIGRAVITY_APP_DATA_DIR/bin/<name>`), чтобы вызов голого `<name>` получал
+   инъекцию ключей из Credential Proxy (`"clis": ["<name>"]`), а для нативных
+   бинарей — опциональные `binaries.json`, `policy.json` и `remote_auth.json`.
 2. Декларативный `auth.json` (OAuth2 или API-ключ, управляемые Antigravity; с
    `1.5.29` провайдеры также принимают `additionalAllowedUnauthenticatedHTTPHosts`
    для redirect-хостов, куда нельзя прокидывать креденшалы).
 3. Компактный `SKILL.md`, обучающий агента точным командам и флагам.
+
+Также держите префикс имён MCP-инструментов `mcp_<plugin>_<server>_` не длиннее
+`32` символов (`33–63` даёт warning и валит `agy plugin validate --strict`;
+`>= 64` или символы вне `[A-Za-z0-9_-]` — жёсткая ошибка в `agy 1.5.25+` и
+`meta-kit lint --strict`).
 
 Выбирайте **CLI + скилл** для stateless-команд с простыми флагами (генерируется
 командой `meta-kit.mjs create my-plugin --minimal --with-cli`, а `auth.json`

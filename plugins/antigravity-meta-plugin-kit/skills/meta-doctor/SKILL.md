@@ -22,8 +22,9 @@ plugin environment.
    ```
    Never modify `~/.gemini/config/` or installed plugins automatically.
 2. Group findings for the user by severity (`error`, `warn`, `info`):
-   - **Collisions:** duplicate plugin names (silent drops) or shadowed skills /
-     subagents (winner -> shadowed path).
+   - **Collisions & registries:** duplicate plugin names (silent drops),
+     workspace shadowing vs global co-loaded duplicate skills, `.git`/`.jj`
+     workspace roots, and `{plugins,skills,rules,agents}.json` registries.
    - **Runtime traps in enabled plugins:** `agents/*.toml`, unknown `tools:` /
      dead `grep_search`, `PromptHook` runtime failures, unguarded `Stop` hooks,
      global `Stop` hooks firing across unrelated workspaces, `/sse` MCP URLs,

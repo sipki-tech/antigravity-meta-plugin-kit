@@ -1,14 +1,14 @@
 // Read-only local Antigravity environment diagnostics (`doctor`).
 // Inspects ~/.gemini/config/plugins/, ~/.gemini/config/config.json, standalone
-// customizations, and workspace .agents/ (walking up to repo root) for real
-// reliability hazards:
+// customizations, JSON registries ({plugins,skills,rules,agents}.json), and
+// workspace .agents/ (walking up to .git / .jj repo root) for real hazards:
 //   1. Effective enabled/disabled state & stale config.json entries (symlink-aware)
-//   2. Silent plugin / skill / subagent name collisions (workspace > global)
-//   3. Runtime traps across all enabled plugins (via lintPlugin + global Stop hook check)
+//   2. Plugin / skill / subagent name collisions (workspace shadows global; global pairs co-load)
+//   3. Runtime traps across all enabled plugins (via lintPlugin + global Stop hook + 0600 check)
 //   4. Hard platform caps: 24,000-byte per-file truncation & 20,000-token defaultRulesBudget
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { parseFrontmatter } from "./frontmatter.mjs";
 import { readJsonc } from "./fsutil.mjs";
 import { findManifest, flattenHooks, lintPlugin, MAX_BODY_BYTES } from "./lint.mjs";
@@ -17,6 +17,156 @@ import { isDir, isFile, resolveInside } from "./lint/helpers.mjs";
 export const DEFAULT_RULES_BUDGET_TOKENS = 20000;
 const WARN_RULES_BUDGET_TOKENS = 15000;
 const WORKSPACE_AGENT_DIRS = [".agents", ".agent", "_agents", "_agent"];
+
+function realOrResolved(p) {
+  try {
+    return realpathSync(p);
+  } catch {
+    return resolve(p);
+  }
+}
+
+function expandHomePath(raw, home) {
+  const s = String(raw ?? "").trim();
+  if (s === "~") return home;
+  if (s.startsWith("~/") || s.startsWith("~\\")) {
+    return join(home, s.slice(2));
+  }
+  return s;
+}
+
+function isInsideDir(candidate, root) {
+  const r = realOrResolved(root);
+  const c = realOrResolved(candidate);
+  return c === r || c.startsWith(r + sep);
+}
+
+function matchesFilterPattern(itemName, fullPath, pattern) {
+  const p = String(pattern ?? "").trim();
+  if (!p) return false;
+  if (!p.includes("/")) return itemName === p;
+  const norm = fullPath.replace(/\\/g, "/");
+  return norm.endsWith(p);
+}
+
+function passesIncludeExclude(itemName, fullPath, includeOnly, exclude) {
+  if (Array.isArray(includeOnly) && includeOnly.length > 0) {
+    const matched = includeOnly.some((pat) => {
+      const s = String(pat ?? "").trim();
+      if (!s || s.startsWith("/") || s.includes("..")) return false;
+      return matchesFilterPattern(itemName, fullPath, s);
+    });
+    if (!matched) return false;
+  }
+  if (Array.isArray(exclude) && exclude.length > 0) {
+    if (exclude.some((pat) => matchesFilterPattern(itemName, fullPath, pat))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function resolveRegistryEntryPath(rawPath, { baseDir, repoRoot, home, workspaceScoped, registryFile, add }) {
+  const trimmed = String(rawPath ?? "").trim();
+  if (!trimmed) return null;
+
+  if (workspaceScoped) {
+    if (trimmed === "~" || trimmed.startsWith("~/") || trimmed.startsWith("~\\") || isAbsolute(trimmed)) {
+      add(
+        "warn",
+        "registry",
+        registryFile,
+        `workspace registry path "${trimmed}" escapes repository root (blocked in agy 1.5.2+)`,
+      );
+      return null;
+    }
+    const primary = resolve(baseDir, trimmed);
+    const chosen = existsSync(primary) ? primary : repoRoot ? resolve(repoRoot, trimmed) : primary;
+    if (repoRoot && !isInsideDir(chosen, repoRoot)) {
+      add(
+        "warn",
+        "registry",
+        registryFile,
+        `workspace registry path "${trimmed}" escapes repository root (blocked in agy 1.5.2+)`,
+      );
+      return null;
+    }
+    return chosen;
+  }
+
+  const expanded = expandHomePath(trimmed, home);
+  return isAbsolute(expanded) ? resolve(expanded) : resolve(baseDir, expanded);
+}
+
+function loadJsonRegistry(registryFile, { baseDir, repoRoot, home, workspaceScoped, add, visited = new Set() }) {
+  if (!isFile(registryFile)) return [];
+  const realKey = realOrResolved(registryFile);
+  if (visited.has(realKey)) return [];
+  visited.add(realKey);
+
+  const parsed = readJsonc(registryFile);
+  if (!parsed?.ok || !parsed.data || typeof parsed.data !== "object" || Array.isArray(parsed.data)) {
+    add("warn", "registry", registryFile, `registry failed to parse: ${parsed?.error ?? "invalid JSON"}`);
+    return [];
+  }
+
+  const out = [];
+  const data = parsed.data;
+
+  if (Array.isArray(data.inherits)) {
+    for (const rawInh of data.inherits) {
+      const inh = typeof rawInh === "string" ? { path: rawInh } : rawInh;
+      if (typeof inh?.path !== "string" || !inh.path.trim()) continue;
+      const targetFile = resolveRegistryEntryPath(inh.path, {
+        baseDir,
+        repoRoot,
+        home,
+        workspaceScoped,
+        registryFile,
+        add,
+      });
+      if (!targetFile || !isFile(targetFile)) continue;
+      const inherited = loadJsonRegistry(targetFile, {
+        baseDir: dirname(targetFile),
+        repoRoot,
+        home,
+        workspaceScoped,
+        add,
+        visited,
+      });
+      for (const item of inherited) {
+        const mergedExclude = [...(item.exclude ?? []), ...(Array.isArray(inh.exclude) ? inh.exclude : [])];
+        const mergedInclude =
+          Array.isArray(inh.include_only) && inh.include_only.length > 0
+            ? inh.include_only
+            : item.includeOnly;
+        out.push({ ...item, includeOnly: mergedInclude, exclude: mergedExclude });
+      }
+    }
+  }
+
+  if (Array.isArray(data.entries)) {
+    for (const entry of data.entries) {
+      if (typeof entry?.path !== "string" || !entry.path.trim()) continue;
+      const resolvedPath = resolveRegistryEntryPath(entry.path, {
+        baseDir,
+        repoRoot,
+        home,
+        workspaceScoped,
+        registryFile,
+        add,
+      });
+      if (!resolvedPath || !existsSync(resolvedPath)) continue;
+      out.push({
+        path: resolvedPath,
+        includeOnly: Array.isArray(entry.include_only) ? entry.include_only : null,
+        exclude: Array.isArray(entry.exclude) ? entry.exclude : null,
+      });
+    }
+  }
+
+  return out;
+}
 
 function readPluginRegistryPaths(pluginDir, filename) {
   const file = join(pluginDir, filename);
@@ -32,16 +182,17 @@ function readPluginRegistryPaths(pluginDir, filename) {
   return out;
 }
 
-function scanSkillsInDir(skillsDir, sourceLabel, standalone) {
+function scanSkillsInDir(skillsDir, sourceLabel, standalone, { includeOnly = null, exclude = null } = {}) {
   const out = [];
   if (!isDir(skillsDir)) return out;
-  // Direct single-skill root (e.g. manifest.skills pointing to a skill dir)
   const directMd = join(skillsDir, "SKILL.md");
   if (isFile(directMd)) {
+    const dirName = basename(skillsDir);
+    if (!passesIncludeExclude(dirName, skillsDir, includeOnly, exclude)) return out;
     const raw = readFileSync(directMd, "utf8");
     const { data, bodyBytes } = parseFrontmatter(raw);
     out.push({
-      name: typeof data?.name === "string" ? data.name : basename(skillsDir),
+      name: typeof data?.name === "string" ? data.name : dirName,
       path: directMd,
       source: sourceLabel,
       standalone,
@@ -53,6 +204,7 @@ function scanSkillsInDir(skillsDir, sourceLabel, standalone) {
   for (const entry of readdirSync(skillsDir, { withFileTypes: true })) {
     const full = join(skillsDir, entry.name);
     if (!isDir(full)) continue;
+    if (!passesIncludeExclude(entry.name, full, includeOnly, exclude)) continue;
     const skillMd = join(full, "SKILL.md");
     if (!isFile(skillMd)) continue;
     const raw = readFileSync(skillMd, "utf8");
@@ -69,11 +221,12 @@ function scanSkillsInDir(skillsDir, sourceLabel, standalone) {
   return out;
 }
 
-function scanAgentsInDir(agentsDir, sourceLabel) {
+function scanAgentsInDir(agentsDir, sourceLabel, { includeOnly = null, exclude = null } = {}) {
   const out = [];
   if (!isDir(agentsDir)) return out;
   for (const entry of readdirSync(agentsDir, { withFileTypes: true })) {
     const full = join(agentsDir, entry.name);
+    if (!passesIncludeExclude(entry.name, full, includeOnly, exclude)) continue;
     let mdPath = null;
     let fallbackName = null;
     if (isDir(full)) {
@@ -114,12 +267,13 @@ function scanRuleFile(fullPath, sourceLabel, standalone) {
   };
 }
 
-function scanRulesInDir(rulesDir, sourceLabel, standalone) {
+function scanRulesInDir(rulesDir, sourceLabel, standalone, { includeOnly = null, exclude = null } = {}) {
   const out = [];
   if (!isDir(rulesDir)) return out;
   for (const entry of readdirSync(rulesDir, { withFileTypes: true })) {
     const full = join(rulesDir, entry.name);
     if (!isFile(full) || !entry.name.endsWith(".md")) continue;
+    if (!passesIncludeExclude(entry.name, full, includeOnly, exclude)) continue;
     const item = scanRuleFile(full, sourceLabel, standalone);
     if (item) out.push(item);
   }
@@ -135,83 +289,124 @@ function hasEnabledStopHook(pluginDir) {
   return leaves.some((l) => l.event === "Stop" && l.enabled);
 }
 
-function discoverPluginsInRoot(pluginsRoot, scope, configPlugins) {
+function checkMcpPermissions(mcpFile, add) {
+  if (process.platform === "win32" || !isFile(mcpFile)) return;
+  try {
+    const mode = statSync(mcpFile).mode & 0o777;
+    if ((mode & 0o077) === 0) return;
+    const parsed = readJsonc(mcpFile);
+    const servers = parsed?.ok && parsed.data?.mcpServers && typeof parsed.data.mcpServers === "object"
+      ? Object.values(parsed.data.mcpServers)
+      : [];
+    const hasSecretsSurface = servers.some(
+      (s) =>
+        s &&
+        typeof s === "object" &&
+        ((s.headers && Object.keys(s.headers).length > 0) || (s.env && Object.keys(s.env).length > 0)),
+    );
+    if (hasSecretsSurface) {
+      add(
+        "info",
+        "permissions",
+        mcpFile,
+        `mcp_config.json has mode 0${mode.toString(8)} (agy 1.5.29+ recommends owner-only 0600 when headers/env are configured)`,
+      );
+    }
+  } catch {
+    // Non-fatal
+  }
+}
+
+function buildPluginRecord(dir, scope, configPlugins) {
+  const dirName = basename(dir);
+  const found = findManifest(dir);
+  if (!found) {
+    return {
+      scope,
+      dirName,
+      dir,
+      name: null,
+      version: null,
+      enabled: false,
+      enabledSource: "missing-manifest",
+      manifestFound: false,
+      manifest: null,
+      hasObsoleteVersionFile: isFile(join(dir, "installed_version.json")),
+    };
+  }
+  const parsed = readJsonc(found.manifestFile);
+  const manifest =
+    parsed?.ok && parsed.data && typeof parsed.data === "object" && !Array.isArray(parsed.data)
+      ? parsed.data
+      : null;
+  const cfgEntry = scope === "global" ? configPlugins?.[dirName] : undefined;
+  let enabled = true;
+  let enabledSource = "default";
+  if (typeof cfgEntry?.enabled === "boolean") {
+    enabled = cfgEntry.enabled;
+    enabledSource = "config.json";
+  } else if (manifest?.disabled === true) {
+    enabled = false;
+    enabledSource = "manifest.disabled";
+  }
+  return {
+    scope,
+    dirName,
+    dir,
+    name: typeof manifest?.name === "string" ? manifest.name : null,
+    version: typeof manifest?.version === "string" ? manifest.version : null,
+    enabled,
+    enabledSource,
+    manifestFound: true,
+    manifestValid: Boolean(manifest),
+    manifest,
+    hasObsoleteVersionFile: isFile(join(dir, "installed_version.json")),
+  };
+}
+
+function discoverPluginsInRoot(pluginsRoot, scope, configPlugins, { includeOnly = null, exclude = null } = {}) {
   const list = [];
   if (!isDir(pluginsRoot)) return list;
+  // Direct plugin directory passed via plugins.json entry
+  if (findManifest(pluginsRoot)) {
+    const name = basename(pluginsRoot);
+    if (passesIncludeExclude(name, pluginsRoot, includeOnly, exclude)) {
+      list.push(buildPluginRecord(pluginsRoot, scope, configPlugins));
+    }
+    return list;
+  }
   for (const entry of readdirSync(pluginsRoot, { withFileTypes: true })) {
     if (entry.name.startsWith(".")) continue;
     const dir = join(pluginsRoot, entry.name);
     if (!isDir(dir)) continue;
-    const found = findManifest(dir);
-    if (!found) {
-      list.push({
-        scope,
-        dirName: entry.name,
-        dir,
-        name: null,
-        version: null,
-        enabled: false,
-        enabledSource: "missing-manifest",
-        manifestFound: false,
-        manifest: null,
-        hasObsoleteVersionFile: isFile(join(dir, "installed_version.json")),
-      });
-      continue;
-    }
-    const parsed = readJsonc(found.manifestFile);
-    const manifest =
-      parsed?.ok && parsed.data && typeof parsed.data === "object" && !Array.isArray(parsed.data)
-        ? parsed.data
-        : null;
-    const cfgEntry = scope === "global" ? configPlugins?.[entry.name] : undefined;
-    let enabled = true;
-    let enabledSource = "default";
-    if (typeof cfgEntry?.enabled === "boolean") {
-      enabled = cfgEntry.enabled;
-      enabledSource = "config.json";
-    } else if (manifest?.disabled === true) {
-      enabled = false;
-      enabledSource = "manifest.disabled";
-    }
-    list.push({
-      scope,
-      dirName: entry.name,
-      dir,
-      name: typeof manifest?.name === "string" ? manifest.name : null,
-      version: typeof manifest?.version === "string" ? manifest.version : null,
-      enabled,
-      enabledSource,
-      manifestFound: true,
-      manifestValid: Boolean(manifest),
-      manifest,
-      hasObsoleteVersionFile: isFile(join(dir, "installed_version.json")),
-    });
+    if (!passesIncludeExclude(entry.name, dir, includeOnly, exclude)) continue;
+    list.push(buildPluginRecord(dir, scope, configPlugins));
   }
   return list.sort((a, b) => a.dirName.localeCompare(b.dirName));
 }
 
-// Walks from workspaceDir up to repo root (.git) collecting ancestor dirs
-// (nearest first), never climbing into or past homeDir so ~/.agents is never
-// double-counted as both workspace and global when a project has no .git yet.
+// Walks from workspaceDir up to repo root (.git or Jujutsu .jj) collecting
+// ancestor dirs (nearest first), never climbing into or past homeDir so
+// ~/.agents is never double-counted as both workspace and global.
 function ancestorWorkspaceDirs(workspaceDir, homeDir) {
   const start = resolve(workspaceDir);
   const home = resolve(homeDir);
   if (start === home) return [start];
   const dirs = [];
   let cur = start;
-  let foundGit = false;
+  let foundRepoRoot = false;
   while (true) {
     if (cur === home) break;
     dirs.push(cur);
-    if (existsSync(join(cur, ".git"))) {
-      foundGit = true;
+    if (existsSync(join(cur, ".git")) || existsSync(join(cur, ".jj"))) {
+      foundRepoRoot = true;
       break;
     }
     const parent = dirname(cur);
     if (parent === cur) break;
     cur = parent;
   }
-  return foundGit ? dirs : [start];
+  return foundRepoRoot ? dirs : [start];
 }
 
 export function runDoctor({ homeDir = homedir(), workspaceDir = process.cwd() } = {}) {
@@ -232,9 +427,21 @@ export function runDoctor({ homeDir = homedir(), workspaceDir = process.cwd() } 
     }
   }
 
-  // 1. Discover workspace (walking up to repo root, stopping before homeDir) + global plugins
+  // 1. Discover workspace (walking up to .git/.jj root, stopping before homeDir) + global plugins
   const wsAncestors = ancestorWorkspaceDirs(workspace, home);
+  const repoRoot = wsAncestors[wsAncestors.length - 1];
   const globalAgentsDir = join(home, ".agents");
+  const globalCfg = join(home, ".gemini", "config");
+  const seenPluginRealDirs = new Set();
+  const pushUniquePlugins = (target, items) => {
+    for (const p of items) {
+      const key = realOrResolved(p.dir);
+      if (seenPluginRealDirs.has(key)) continue;
+      seenPluginRealDirs.add(key);
+      target.push(p);
+    }
+  };
+
   const workspacePlugins = [];
   const workspaceRoots = [];
   for (const dir of wsAncestors) {
@@ -243,12 +450,38 @@ export function runDoctor({ homeDir = homedir(), workspaceDir = process.cwd() } 
       if (candidate === globalAgentsDir) continue;
       if (isDir(candidate)) {
         workspaceRoots.push(candidate);
-        workspacePlugins.push(...discoverPluginsInRoot(join(candidate, "plugins"), "workspace", {}));
+        pushUniquePlugins(workspacePlugins, discoverPluginsInRoot(join(candidate, "plugins"), "workspace", {}));
+        for (const regEntry of loadJsonRegistry(join(candidate, "plugins.json"), {
+          baseDir: dir,
+          repoRoot,
+          home,
+          workspaceScoped: true,
+          add,
+        })) {
+          pushUniquePlugins(
+            workspacePlugins,
+            discoverPluginsInRoot(regEntry.path, "workspace", {}, regEntry),
+          );
+        }
       }
     }
   }
-  const globalPluginsDir = join(home, ".gemini", "config", "plugins");
-  const globalPlugins = discoverPluginsInRoot(globalPluginsDir, "global", configPlugins);
+
+  const globalPluginsDir = join(globalCfg, "plugins");
+  const globalPlugins = [];
+  pushUniquePlugins(globalPlugins, discoverPluginsInRoot(globalPluginsDir, "global", configPlugins));
+  for (const regEntry of loadJsonRegistry(join(globalCfg, "plugins.json"), {
+    baseDir: globalCfg,
+    repoRoot: null,
+    home,
+    workspaceScoped: false,
+    add,
+  })) {
+    pushUniquePlugins(
+      globalPlugins,
+      discoverPluginsInRoot(regEntry.path, "global", configPlugins, regEntry),
+    );
+  }
   const plugins = [...workspacePlugins, ...globalPlugins];
 
   // Stale config.json entries pointing to deleted plugin directories.
@@ -269,30 +502,100 @@ export function runDoctor({ homeDir = homedir(), workspaceDir = process.cwd() } 
   const skills = [];
   const agents = [];
   const rules = [];
+  const seenSkillPaths = new Set();
+  const seenAgentPaths = new Set();
+  const seenRulePaths = new Set();
 
-  // Standalone workspace rules / skills / agents first (highest priority).
+  const pushSkills = (items) => {
+    for (const s of items) {
+      const key = realOrResolved(s.path);
+      if (seenSkillPaths.has(key)) continue;
+      seenSkillPaths.add(key);
+      skills.push(s);
+    }
+  };
+  const pushAgents = (items) => {
+    for (const a of items) {
+      const key = realOrResolved(a.path);
+      if (seenAgentPaths.has(key)) continue;
+      seenAgentPaths.add(key);
+      agents.push(a);
+    }
+  };
+  const pushRules = (items) => {
+    for (const r of items) {
+      const key = realOrResolved(r.path);
+      if (seenRulePaths.has(key)) continue;
+      seenRulePaths.add(key);
+      rules.push(r);
+    }
+  };
+
+  // Standalone workspace rules / skills / agents + JSON registries first (highest priority).
   for (const dir of wsAncestors) {
     for (const rootFile of ["AGENTS.md", "GEMINI.md"]) {
       const p = join(dir, rootFile);
       if (isFile(p)) {
         const raw = readFileSync(p, "utf8");
         const bytes = Buffer.byteLength(raw, "utf8");
-        rules.push({
-          path: p,
-          source: "workspace-root",
-          standalone: true,
-          trigger: "always_on",
-          bodyBytes: bytes,
-          totalBytes: bytes,
-        });
+        pushRules([
+          {
+            path: p,
+            source: "workspace-root",
+            standalone: true,
+            trigger: "always_on",
+            bodyBytes: bytes,
+            totalBytes: bytes,
+          },
+        ]);
       }
     }
   }
   for (const wsAgentDir of workspaceRoots) {
     const label = `workspace:${basename(wsAgentDir)}`;
-    skills.push(...scanSkillsInDir(join(wsAgentDir, "skills"), label, true));
-    agents.push(...scanAgentsInDir(join(wsAgentDir, "agents"), label));
-    rules.push(...scanRulesInDir(join(wsAgentDir, "rules"), label, true));
+    const parentDir = dirname(wsAgentDir);
+    pushSkills(scanSkillsInDir(join(wsAgentDir, "skills"), label, true));
+    pushAgents(scanAgentsInDir(join(wsAgentDir, "agents"), label));
+    pushRules(scanRulesInDir(join(wsAgentDir, "rules"), label, true));
+
+    for (const e of loadJsonRegistry(join(wsAgentDir, "skills.json"), {
+      baseDir: parentDir,
+      repoRoot,
+      home,
+      workspaceScoped: true,
+      add,
+    })) {
+      pushSkills(scanSkillsInDir(e.path, `${label}:skills.json`, true, e));
+    }
+    for (const e of loadJsonRegistry(join(wsAgentDir, "agents.json"), {
+      baseDir: parentDir,
+      repoRoot,
+      home,
+      workspaceScoped: true,
+      add,
+    })) {
+      if (isFile(e.path) && e.path.endsWith(".md")) {
+        const { data } = parseFrontmatter(readFileSync(e.path, "utf8"));
+        const name = typeof data?.name === "string" && data.name.trim() ? data.name.trim() : basename(e.path, ".md");
+        pushAgents([{ name, path: e.path, source: `${label}:agents.json` }]);
+      } else {
+        pushAgents(scanAgentsInDir(e.path, `${label}:agents.json`, e));
+      }
+    }
+    for (const e of loadJsonRegistry(join(wsAgentDir, "rules.json"), {
+      baseDir: parentDir,
+      repoRoot,
+      home,
+      workspaceScoped: true,
+      add,
+    })) {
+      if (isFile(e.path) && e.path.endsWith(".md")) {
+        const item = scanRuleFile(e.path, `${label}:rules.json`, true);
+        if (item) pushRules([item]);
+      } else {
+        pushRules(scanRulesInDir(e.path, `${label}:rules.json`, true, e));
+      }
+    }
   }
 
   // Evaluate each plugin
@@ -340,13 +643,16 @@ export function runDoctor({ homeDir = homedir(), workspaceDir = process.cwd() } 
       add("warn", "lint", label, `${w.name}${w.note ? ` (${w.note})` : ""}`);
     }
 
-    if (p.scope === "global" && hasEnabledStopHook(p.dir)) {
-      add(
-        "warn",
-        "global-hook",
-        label,
-        "globally installed plugin registers an active Stop hook — fires on every turn in every unrelated workspace",
-      );
+    if (p.scope === "global") {
+      if (hasEnabledStopHook(p.dir)) {
+        add(
+          "warn",
+          "global-hook",
+          label,
+          "globally installed plugin registers an active Stop hook — fires on every turn in every unrelated workspace",
+        );
+      }
+      checkMcpPermissions(join(p.dir, "mcp_config.json"), add);
     }
 
     // Collect skills (default skills/, manifest.skills, skills.json)
@@ -364,29 +670,29 @@ export function runDoctor({ homeDir = homedir(), workspaceDir = process.cwd() } 
       if (isDir(rp)) pluginSkillRoots.add(rp);
     }
     for (const sr of pluginSkillRoots) {
-      skills.push(...scanSkillsInDir(sr, label, false));
+      pushSkills(scanSkillsInDir(sr, label, false));
     }
 
     // Collect agents (default agents/ + agents.json)
-    agents.push(...scanAgentsInDir(join(p.dir, "agents"), label));
+    pushAgents(scanAgentsInDir(join(p.dir, "agents"), label));
     for (const ap of readPluginRegistryPaths(p.dir, "agents.json")) {
       if (isFile(ap) && ap.endsWith(".md")) {
         const { data } = parseFrontmatter(readFileSync(ap, "utf8"));
         const name = typeof data?.name === "string" && data.name.trim() ? data.name.trim() : basename(ap, ".md");
-        agents.push({ name, path: ap, source: label });
+        pushAgents([{ name, path: ap, source: label }]);
       } else if (isDir(ap)) {
-        agents.push(...scanAgentsInDir(ap, label));
+        pushAgents(scanAgentsInDir(ap, label));
       }
     }
 
     // Collect rules (default rules/ + rules.json)
-    rules.push(...scanRulesInDir(join(p.dir, "rules"), label, false));
+    pushRules(scanRulesInDir(join(p.dir, "rules"), label, false));
     for (const rp of readPluginRegistryPaths(p.dir, "rules.json")) {
       if (isFile(rp) && rp.endsWith(".md")) {
         const item = scanRuleFile(rp, label, false);
-        if (item) rules.push(item);
+        if (item) pushRules([item]);
       } else if (isDir(rp)) {
-        rules.push(...scanRulesInDir(rp, label, false));
+        pushRules(scanRulesInDir(rp, label, false));
       }
     }
 
@@ -401,25 +707,67 @@ export function runDoctor({ homeDir = homedir(), workspaceDir = process.cwd() } 
     });
   }
 
-  // Standalone global customizations (lower priority than plugins)
-  const globalCfg = join(home, ".gemini", "config");
-  skills.push(...scanSkillsInDir(join(globalCfg, "skills"), "global:~/.gemini/config", true));
-  skills.push(...scanSkillsInDir(join(home, ".agents", "skills"), "global:~/.agents/skills", true));
-  agents.push(...scanAgentsInDir(join(globalCfg, "agents"), "global:~/.gemini/config"));
-  rules.push(...scanRulesInDir(join(globalCfg, "rules"), "global:~/.gemini/config", true));
-  rules.push(...scanRulesInDir(join(home, ".agents", "rules"), "global:~/.agents/rules", true));
+  // Standalone global customizations + global JSON registries
+  checkMcpPermissions(join(globalCfg, "mcp_config.json"), add);
+  pushSkills(scanSkillsInDir(join(globalCfg, "skills"), "global:~/.gemini/config", true));
+  pushSkills(scanSkillsInDir(join(home, ".agents", "skills"), "global:~/.agents/skills", true));
+  pushAgents(scanAgentsInDir(join(globalCfg, "agents"), "global:~/.gemini/config"));
+  pushRules(scanRulesInDir(join(globalCfg, "rules"), "global:~/.gemini/config", true));
+  pushRules(scanRulesInDir(join(home, ".agents", "rules"), "global:~/.agents/rules", true));
+
+  for (const e of loadJsonRegistry(join(globalCfg, "skills.json"), {
+    baseDir: globalCfg,
+    repoRoot: null,
+    home,
+    workspaceScoped: false,
+    add,
+  })) {
+    pushSkills(scanSkillsInDir(e.path, "global:skills.json", true, e));
+  }
+  for (const e of loadJsonRegistry(join(globalCfg, "agents.json"), {
+    baseDir: globalCfg,
+    repoRoot: null,
+    home,
+    workspaceScoped: false,
+    add,
+  })) {
+    if (isFile(e.path) && e.path.endsWith(".md")) {
+      const { data } = parseFrontmatter(readFileSync(e.path, "utf8"));
+      const name = typeof data?.name === "string" && data.name.trim() ? data.name.trim() : basename(e.path, ".md");
+      pushAgents([{ name, path: e.path, source: "global:agents.json" }]);
+    } else {
+      pushAgents(scanAgentsInDir(e.path, "global:agents.json", e));
+    }
+  }
+  for (const e of loadJsonRegistry(join(globalCfg, "rules.json"), {
+    baseDir: globalCfg,
+    repoRoot: null,
+    home,
+    workspaceScoped: false,
+    add,
+  })) {
+    if (isFile(e.path) && e.path.endsWith(".md")) {
+      const item = scanRuleFile(e.path, "global:rules.json", true);
+      if (item) pushRules([item]);
+    } else {
+      pushRules(scanRulesInDir(e.path, "global:rules.json", true, e));
+    }
+  }
+
   const globalGeminiMd = join(home, ".gemini", "GEMINI.md");
   if (isFile(globalGeminiMd)) {
     const raw = readFileSync(globalGeminiMd, "utf8");
     const bytes = Buffer.byteLength(raw, "utf8");
-    rules.push({
-      path: globalGeminiMd,
-      source: "global:~/.gemini",
-      standalone: true,
-      trigger: "always_on",
-      bodyBytes: bytes,
-      totalBytes: bytes,
-    });
+    pushRules([
+      {
+        path: globalGeminiMd,
+        source: "global:~/.gemini",
+        standalone: true,
+        trigger: "always_on",
+        bodyBytes: bytes,
+        totalBytes: bytes,
+      },
+    ]);
   }
 
   // 3. Detect skill & agent collisions and standalone 24KB hard truncation caps
@@ -427,12 +775,11 @@ export function runDoctor({ homeDir = homedir(), workspaceDir = process.cwd() } 
   for (const s of skills) {
     if (seenSkills.has(s.name)) {
       const winner = seenSkills.get(s.name);
-      add(
-        "warn",
-        "collision",
-        `skill:${s.name}`,
-        `duplicate skill "${s.name}" — ${winner.source} (${winner.path}) shadows ${s.source} (${s.path})`,
-      );
+      const bothGlobal = winner.source.startsWith("global:") && s.source.startsWith("global:");
+      const relation = bothGlobal
+        ? `co-loaded from both ${winner.source} (${winner.path}) and ${s.source} (${s.path})`
+        : `${winner.source} (${winner.path}) shadows ${s.source} (${s.path})`;
+      add("warn", "collision", `skill:${s.name}`, `duplicate skill "${s.name}" — ${relation}`);
     } else {
       seenSkills.set(s.name, s);
     }

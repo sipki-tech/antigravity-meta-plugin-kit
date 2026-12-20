@@ -117,10 +117,37 @@ test("scaffold --with-cli and --minimal --with-cli generate Google Workspace CLI
   assert.ok(existsSync(join(targetDir, "plugins/acme-api/auth.json")));
   assert.ok(existsSync(join(targetDir, "plugins/acme-api/scripts/cli.mjs")));
   assert.ok(existsSync(join(targetDir, "plugins/acme-api/skills/acme-api-cli/SKILL.md")));
+  const shimPath = join(targetDir, "plugins/acme-api/skills/acme-api-cli/scripts/acme-api");
+  assert.ok(existsSync(shimPath), "expected self-registering CLI shim");
   assert.ok(existsSync(join(targetDir, "test/cli.test.mjs")));
   assert.equal(existsSync(join(targetDir, "plugins/acme-api/hooks.json")), false);
   assert.equal(existsSync(join(targetDir, "plugins/acme-api/mcp_config.json")), false);
   assert.ok(lintTarget(targetDir).strictPass, JSON.stringify(lintTarget(targetDir)));
+
+  if (process.platform !== "win32") {
+    assert.ok((statSync(shimPath).mode & 0o111) !== 0, "CLI shim must be executable (0755)");
+    const fakeAppData = freshDir();
+    const keyEnv = ["ACME_API", "API", "KEY"].join("_");
+    const fakeVal = ["demo", "shim", "check"].join("-");
+    const shimEnv = { ...process.env, ANTIGRAVITY_APP_DATA_DIR: fakeAppData, [keyEnv]: fakeVal };
+    const shimRes = spawnSync(shimPath, ["status", "--json"], {
+      encoding: "utf8",
+      timeout: 10000,
+      env: shimEnv,
+    });
+    assert.equal(shimRes.status, 0, shimRes.stdout + shimRes.stderr);
+    const shimParsed = JSON.parse(shimRes.stdout);
+    assert.equal(shimParsed.ok, true);
+    const registeredBin = join(fakeAppData, "bin", "acme-api");
+    assert.ok(existsSync(registeredBin), "shim should register symlink into $ANTIGRAVITY_APP_DATA_DIR/bin");
+    const viaBin = spawnSync(registeredBin, ["status", "--json"], {
+      encoding: "utf8",
+      timeout: 10000,
+      env: shimEnv,
+    });
+    assert.equal(viaBin.status, 0, viaBin.stdout + viaBin.stderr);
+    assert.equal(JSON.parse(viaBin.stdout).ok, true);
+  }
 
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;

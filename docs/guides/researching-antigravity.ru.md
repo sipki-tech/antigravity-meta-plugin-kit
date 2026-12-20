@@ -46,7 +46,7 @@ Antigravity быстро развивается: только с июля по �
 Вместо ручных проверок запускайте исполняемый радар дрейфа из кита:
 
 ```bash
-# Быстро (~2с, без вызовов LLM): проверяет 9 контрактов валидатора в /tmp
+# Быстро (~2с, без вызовов LLM): проверяет 12 контрактов валидатора в /tmp
 node plugins/antigravity-meta-plugin-kit/scripts/meta-kit.mjs probe --fast
 
 # Машиночитаемый JSON
@@ -76,9 +76,9 @@ node plugins/antigravity-meta-plugin-kit/scripts/meta-kit.mjs probe --live
    событий хуков, полей агентов или проверок валидатора.
 4. Запустите `probe.mjs --live`, если в релизе менялись хуки, тиры субагентов
    или `PromptHook`.
-5. Проверьте, не исправлен ли какой-то известный runtime-баг (например, заработал
-   ли `PromptHook` или стал ли `Stop.continuationActive` равным `true` на
-   `executionNum: 1`).
+5. Проверьте, не изменилось ли какое-то известное ограничение рантайма
+   (например, заработал ли `PromptHook` или начал ли `agy plugin validate`
+   валидировать `auth.json`).
 
 ## Обновление `docs/internals.md` и `lint.mjs`
 

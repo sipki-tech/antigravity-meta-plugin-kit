@@ -21,14 +21,18 @@ MCP overhead isn't justified).
 1. **Choose MCP vs CLI + `auth.json`:**
    - Use **MCP** when you need persistent stateful connections, OAuth-managed
      remote APIs, or interactive **MCP Apps** UI panels.
-   - Consider a **bundled CLI (`scripts/cli.mjs`) + `auth.json` + skill**
-     (the pattern used by Google's own Workspace plugins — scaffold directly
+   - Consider a **bundled CLI (`scripts/cli.mjs` + executable `$ANTIGRAVITY_APP_DATA_DIR/bin/<cli>` shim) + `auth.json` + skill**
+     (the pattern used by Google's own Workspace plugins, alongside optional
+     `binaries.json`, `policy.json`, and `remote_auth.json` — scaffold directly
      with `meta-kit.mjs create <name> --minimal --with-cli`) when wrapping a
      simple REST API. Note that `agy plugin validate --strict` skips
      `auth.json` validation, so run `lint.mjs --strict` to verify `auth.json`
      provider schemas and catch literal secrets.
 2. **Author `<plugin>/mcp_config.json`** (JSONC comments/trailing commas are
-   allowed; plugin servers auto-namespace as `<plugin>_<server>`):
+   allowed; plugin servers auto-namespace as `<plugin>_<server>` and tool names
+   start with `mcp_<plugin>_<server>_` — keep that prefix `<= 32` chars to avoid
+   `agy 1.5.25+` `--strict` warnings, strictly `< 64` chars and `[A-Za-z0-9_-]`
+   only):
    - **Stdio (local):** `command`, `args`, `env`, `cwd`. Prefer `"command":
      "node"` (Antigravity falls back to its bundled Node.js runtime). Ship
      `"disabled": true` for any non-`node`/`npx` binary that may not be

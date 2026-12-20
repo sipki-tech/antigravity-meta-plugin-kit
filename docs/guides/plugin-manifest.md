@@ -32,8 +32,10 @@ Two critical rules:
 - **Never keep two manifests** in the same plugin — shadowed lower-priority
   manifests emit a warning and fail `agy plugin validate --strict`.
 - **Components ALWAYS live at the plugin root** (`skills/`, `rules/`, `agents/`,
-  `hooks.json`, `mcp_config.json`, `sidecars/`, `assets/`), even when the
-  manifest itself lives inside `.antigravity-plugin/plugin.json`.
+  `hooks.json`, `mcp_config.json`, `sidecars/`, `themes/`, `assets/`), even when
+  the manifest itself lives inside `.antigravity-plugin/plugin.json`. Avoid
+  dot-prefixed directories and `__pycache__` inside components (dropped from
+  Marketplace bundles since `agy 1.5.28`).
 
 You can scaffold either layout with `create.mjs`:
 
@@ -106,7 +108,8 @@ Do **not** include legacy or external manifest fields — every one of these emi
 Antigravity discovers customizations in strict priority order (high -> low):
 
 1. **Workspace discovery:** `.agents/` (plus `.agent/`, `_agents/`, `_agent/`)
-   walking up from CWD to repo root — both `.agents/plugins/<name>/` and flat
+   walking up from CWD to repo root (`.git` or Jujutsu `.jj`, added in `1.5.30`)
+   — both `.agents/plugins/<name>/` and flat
    `.agents/{skills,rules,agents,hooks.json,mcp_config.json}`. In headless
    `agy -p`, pass `--add-dir <project>`.
 2. **Workspace declared JSON registries:** `.agents/{plugins,skills,rules,agents,sidecars}.json`

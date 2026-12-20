@@ -23,10 +23,13 @@ import {
   isMainModule,
   isStopContinuation,
   overwriteResponse,
+  overwriteResultResponse,
   promptTextOf,
+  rootConversationIdOf,
   safeSerialize,
   systemMessageResponse,
   toolCallIdOf,
+  toolResultOf,
   transcriptPathOf,
 } from "../plugins/antigravity-meta-plugin-kit/scripts/templates/plugin/plugins/__name__/scripts/lib/io.mjs";
 
@@ -67,6 +70,9 @@ test("response builders emit clean official agy 1.5.17 contracts (no legacy allo
   assert.deepEqual(overwriteResponse({ CommandLine: "ls" }), {
     decision: "allow",
     overwrite: { CommandLine: "ls" },
+  });
+  assert.deepEqual(overwriteResultResponse("[redacted]"), {
+    overwriteResult: "[redacted]",
   });
   assert.deepEqual(systemMessageResponse("hi", { userMarkdown: "**hi**" }), {
     injectSteps: [
@@ -124,6 +130,14 @@ test("input adapters prioritize agy 1.5.17 camelCase fields", () => {
     transcriptPathOf({ transcriptPath: "/tmp/t.jsonl" }),
     "/tmp/t.jsonl",
   );
+  assert.equal(
+    rootConversationIdOf({ rootConversationId: "root-abc", conversationId: "sub-1" }),
+    "root-abc",
+  );
+  assert.equal(rootConversationIdOf({ conversationId: "solo-1" }), "");
+  assert.equal(toolResultOf({ result: "ok output" }), "ok output");
+  assert.equal(toolResultOf({ result: { ok: true } }), '{"ok":true}');
+  assert.equal(toolResultOf({}), "");
 });
 
 test("isMainModule handles direct paths and symlinks; safeSerialize & runHook stay fail-open on circular objects", () => {

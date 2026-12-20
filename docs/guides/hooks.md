@@ -78,7 +78,7 @@ the full camelCase protojson common envelope on `stdin`:
 
 ### `SessionStart`
 
-- **Extra stdin fields:** none beyond the 8 common fields.
+- **Extra stdin fields:** none beyond the 9 common fields.
 - **Stdout:** `{}` (no-op) or `{"injectSteps": [...]}` (typically a
   `systemMessage` step for session bootstrap context).
 
@@ -107,11 +107,12 @@ with `{}` (omitting `decision`) defaults to `"allow"`.
 
 ### `PostToolUse`
 
-- **Extra stdin fields:** `toolCall`, `stepIdx`, `error`.
-- **Stdout:** `{}` or `{"overwriteResult": "<string>"}`. Since `agy 1.5.21`,
-  returning `overwriteResult` replaces or redacts the tool result before the
-  model sees it (omit to leave untouched; set `""` to blank out). The hook does
-  not receive the original tool output in `stdin`.
+- **Extra stdin fields:** `toolCall`, `stepIdx`, `error`, `result` (`agy 1.5.22+`,
+  read via `toolResultOf(input)`).
+- **Stdout:** `{}` or `{"overwriteResult": "<string>"}` (`overwriteResultResponse(text)`).
+  Since `agy 1.5.21`, returning `overwriteResult` replaces or redacts the tool
+  result before the model sees it (omit to leave untouched; set `""` to blank
+  out).
 
 ### `PreInvocation` and `PostInvocation`
 
@@ -145,9 +146,11 @@ with `{}` (omitting `decision`) defaults to `"allow"`.
 
 ## Writing fail-open handlers with `io.mjs`
 
-A crashed hook (non-zero exit, syntax error, unhandled rejection, or truncated
-stdout) breaks the user's session. Every scaffolded plugin ships a zero-dep
-fail-open helper at `scripts/lib/io.mjs`:
+On `agy 1.5.17–1.5.24` (and for organization-required `PreToolUse` hooks on all
+versions), a crashed hook (non-zero exit, syntax error, unhandled rejection, or
+truncated stdout) breaks the turn; even with `1.5.25+` native fail-open for
+user/workspace hooks, silent errors drop enforcement unpredictably. Every
+scaffolded plugin ships a zero-dep fail-open helper at `scripts/lib/io.mjs`:
 
 ```js
 #!/usr/bin/env node
@@ -182,11 +185,13 @@ runHook((input) => {
 Available `io.mjs` exports:
 - **PreToolUse:** `ALLOW`, `denyResponse`, `askResponse`, `forceAskResponse`,
   `overwriteResponse`
+- **PostToolUse:** `SILENT`, `overwriteResultResponse`
 - **Session / Invocation:** `SILENT`, `systemMessageResponse`, `injectResponse`,
   `errorTerminateResponse`, `forceContinueResponse`
 - **Stop:** `STOP_ALLOW`, `continueStopResponse`, `isStopContinuation`
-- **Input adapters:** `hookEventNameOf`, `toolCallIdOf`, `commandLineOf`,
-  `promptTextOf`, `transcriptPathOf`, `cwdOf`, `editedFileOf`
+- **Input adapters:** `hookEventNameOf`, `rootConversationIdOf`, `toolCallIdOf`,
+  `toolResultOf`, `commandLineOf`, `promptTextOf`, `transcriptPathOf`, `cwdOf`,
+  `editedFileOf`
 
 ## Verified runtime traps
 

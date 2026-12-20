@@ -24,8 +24,9 @@ startup/turn", "keep working until Z"), deliver in one `send_message` report:
 1. **Event choice** (one-line rationale). Exactly **six** native events exist:
    - Grouped (`{"matcher": "<regex>", "hooks": [...]}`): `PreToolUse`, `PostToolUse`
    - Flat (`[handler, ...]`): `SessionStart`, `PreInvocation`, `PostInvocation`, `Stop`
-   Never propose `type: "prompt"` (passes `agy plugin validate --strict` but
-   fails every tool call at runtime in `agy 1.5.17`).
+   Never propose `type: "prompt"` (passes `agy plugin validate --strict` yet is
+   unsupported at runtime: fails tool calls on `1.5.17–1.5.24` and silently
+   fails open without enforcing even on `DENY` on `1.5.25+ / 1.6.0+`).
 2. **Root `hooks.json` block**: strict JSON (no comments/trailing commas),
    named top-level hook group (never an event name at root), `type: "command"`,
    hooks.json-relative command (`node ./scripts/x.mjs` — cwd is the plugin root;
@@ -36,7 +37,10 @@ startup/turn", "keep working until Z"), deliver in one `send_message` report:
    - Official camelCase wire contracts only:
      - `PreToolUse`: `ALLOW`, `denyResponse(reason)`, `askResponse`,
        `forceAskResponse`, `overwriteResponse(args, reason)` (shallow merge).
-     - `PostToolUse`: `SILENT` (`{}`).
+     - `PostToolUse`: `SILENT` (`{}`) or `overwriteResultResponse(text)` (`agy
+       1.5.21+`, replaces/redacts tool output; `""` blanks it out). Input also
+       provides `toolResultOf(input)` (`1.5.22+`) and `rootConversationIdOf(input)`
+       (`1.5.22+ / 1.6.0+`).
      - `SessionStart` / `PreInvocation`: `systemMessageResponse(text, { userMarkdown })`,
        `injectResponse(text)`, `errorTerminateResponse(userMessage)` (never
        deprecated `ephemeralMessage` and never `injectSteps[{toolCall}]`, which
@@ -44,10 +48,9 @@ startup/turn", "keep working until Z"), deliver in one `send_message` report:
      - `PostInvocation`: `forceContinueResponse(injectSteps)` or `errorTerminateResponse`.
      - `Stop`: check `terminationReason === "NO_TOOL_CALL"` (never obsolete
        `"model_stop"`), `fullyIdle !== false`, AND loop guard
-       `isStopContinuation(input)` (`continuationActive || executionNum > 0`,
-       because live probes showed `continuationActive` staying false on
-       `executionNum > 0` in `agy 1.5.17`). Respond `continueStopResponse(reason)`
-       or `STOP_ALLOW`.
+       `isStopContinuation(input)` (`continuationActive || executionNum > 0`;
+       `continuationActive` was fixed in `agy 1.6.0`, keep checking both for
+       `1.5.x` compatibility). Respond `continueStopResponse(reason)` or `STOP_ALLOW`.
    - Keep pure logic in an exported function; guard the CLI entrypoint with
      `if (isMainModule(import.meta.url))` from `./lib/io.mjs` (uses
      `realpathSync(process.argv[1])` so hooks work over symlinks and macOS

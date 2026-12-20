@@ -8,7 +8,14 @@ import {
   MANIFEST_LOCATIONS,
   SEMVER_RE,
 } from "./constants.mjs";
-import { isDir, isFile, isGoogleHttpsLogo, isValidHttpsUrl, resolveInside } from "./helpers.mjs";
+import {
+  hasExcludedBundleSegment,
+  isDir,
+  isFile,
+  isGoogleHttpsLogo,
+  isValidHttpsUrl,
+  resolveInside,
+} from "./helpers.mjs";
 
 // Finds the active native manifest in a plugin directory following agy 1.5.17
 // precedence: .antigravity-plugin/plugin.json > .gemini-plugin/plugin.json > plugin.json.
@@ -36,10 +43,16 @@ export function lintManifest(dir, manifest, { ok, warn, info }) {
   const dirName = basename(dir);
   const name = manifest.name;
   ok(
-    "name matches directory",
-    typeof name === "string" && name === dirName,
+    "plugin name valid",
+    typeof name === "string" && name.trim().length > 0,
     `name=${name} dir=${dirName}`,
   );
+  if (typeof name === "string" && name.trim() && name !== dirName) {
+    info(
+      "name differs from directory",
+      `manifest name "${name}" differs from directory "${dirName}" (allowed by agy; customization:// uses dir name)`,
+    );
+  }
   if (typeof name === "string" && !KEBAB_RE.test(name)) {
     warn("plugin name style", `'${name}' is not strict kebab-case (required for Marketplace)`);
   }
@@ -150,11 +163,10 @@ export function lintManifest(dir, manifest, { ok, warn, info }) {
     } else {
       const ext = extname(logo).toLowerCase();
       const checked = resolveInside(dir, logo);
-      const hasDotDir = logo.split(/[\\/]/).some((seg) => seg.startsWith(".") && seg !== ".");
       if (logo.includes("\\") || !checked.ok) {
         warn("logo path invalid", `"${logo}" escapes plugin root or uses backslashes`);
-      } else if (hasDotDir) {
-        warn("logo inside dot-prefixed dir", `"${logo}" is excluded from Marketplace bundles`);
+      } else if (hasExcludedBundleSegment(logo)) {
+        warn("logo inside dot-prefixed or __pycache__ dir", `"${logo}" is excluded from Marketplace bundles`);
       } else if (!ALLOWED_LOGO_EXTS.has(ext)) {
         warn(
           "logo extension unsupported",
@@ -184,8 +196,16 @@ export function lintManifest(dir, manifest, { ok, warn, info }) {
         const checked = resolveInside(dir, p);
         if (!checked.ok) {
           warn("manifest.skills path escapes plugin root", `${p} (${checked.reason})`);
-        } else if (!existsSync(checked.path)) {
-          missing.push(p);
+        } else {
+          if (hasExcludedBundleSegment(p)) {
+            warn(
+              "manifest.skills path inside dot-prefixed or __pycache__ dir",
+              `"${p}" is excluded from Marketplace bundles (agy 1.5.28+)`,
+            );
+          }
+          if (!existsSync(checked.path)) {
+            missing.push(p);
+          }
         }
       }
       ok(

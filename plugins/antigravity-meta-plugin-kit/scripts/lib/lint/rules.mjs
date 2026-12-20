@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { parseFrontmatter } from "../frontmatter.mjs";
 import { MAX_BODY_BYTES, VALID_RULE_TRIGGERS, WARN_ALWAYS_ON_LINES } from "./constants.mjs";
-import { isDir, isFile, readRegistryEntries, resolveInside } from "./helpers.mjs";
+import { hasExcludedBundleSegment, isDir, isFile, readRegistryEntries, resolveInside } from "./helpers.mjs";
 
 export function lintRules(dir, { ok, warn }) {
   for (const rootRule of ["AGENTS.md", "GEMINI.md"]) {
@@ -19,7 +19,16 @@ export function lintRules(dir, { ok, warn }) {
   const rulesDir = join(dir, "rules");
   if (isDir(rulesDir)) {
     for (const entry of readdirSync(rulesDir, { withFileTypes: true })) {
+      if (entry.name === ".DS_Store") continue;
       const full = join(rulesDir, entry.name);
+      const relEntry = relative(dir, full);
+      if (hasExcludedBundleSegment(relEntry)) {
+        warn(
+          "rule path inside dot-prefixed or __pycache__ entry",
+          `${relEntry} is excluded from Marketplace bundles (agy 1.5.28+)`,
+        );
+        continue;
+      }
       if (isDir(full)) {
         warn(
           "nested folder in rules/",

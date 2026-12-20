@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,8 +31,18 @@ test.after(() => {
 });
 
 function replaceTodos(dir, owner = "acme") {
-  for (const rel of ["README.md", "LICENSE", "SECURITY.md", "plugins/demo-ship/plugin.json"]) {
+  for (const rel of [
+    "README.md",
+    "LICENSE",
+    "SECURITY.md",
+    "plugins/demo-ship/plugin.json",
+    "plugins/demo-ship/README.md",
+    "plugins/demo-ship/rules/AGENTS.md",
+    "plugins/demo-ship/agents/demo-ship-helper.md",
+    "plugins/demo-ship/sidecars/demo-ship-worker/sidecar.json",
+  ]) {
     const p = join(dir, rel);
+    if (!existsSync(p)) continue;
     const next = readFileSync(p, "utf8")
       .replaceAll("TODO-owner", owner)
       .replaceAll("TODO-your-name", "Acme Maintainers")
@@ -168,4 +178,44 @@ test("meta-kit ship CLI supports --catalogs, --draft-prs, and --json", () => {
 
   const drafts = buildCatalogDrafts(ROOT, [join(ROOT, "plugins/antigravity-meta-plugin-kit")]);
   assert.equal(drafts[0].pluginName, "antigravity-meta-plugin-kit");
+});
+
+test("shipCheck catches JSON quoted-key secrets, exempts placeholders, and scans payload TODOs", () => {
+  const { targetDir } = scaffold({ name: "demo-ship", parentDir: freshDir(), withAgents: true });
+  replaceTodos(targetDir);
+
+  // Placeholders in JS/JSON must NOT trip the secret detector
+  const key = ["DEMO", "API", "KEY"].join("_");
+  writeFileSync(
+    join(targetDir, "placeholders.mjs"),
+    `export const a = { ${key}: "\${${key}}", AUTH_TOKEN: "{api_key}", ACCESS_TOKEN: "{{token}}", SECRET_KEY: "<secret>" };\n`,
+  );
+  writeFileSync(
+    join(targetDir, "placeholders.json"),
+    JSON.stringify({ [key]: `{${key.toLowerCase()}}`, AUTH_TOKEN: `\${AUTH_TOKEN}` }, null, 2) + "\n",
+  );
+  const cleanRes = shipCheck(targetDir, { skipAgy: true });
+  assert.equal(cleanRes.strictPass, true, JSON.stringify({ checks: cleanRes.checks.filter((c) => !c.pass), warnings: cleanRes.warnings }));
+
+  // JSON quoted-key literal secret MUST be caught
+  const badVal = ["synthetic", "json", "secret", "value", "12345"].join("-");
+  writeFileSync(
+    join(targetDir, "leak.json"),
+    JSON.stringify({ [key]: badVal }, null, 2) + "\n",
+  );
+  const leakRes = shipCheck(targetDir, { skipAgy: true });
+  assert.equal(leakRes.pass, false);
+  assert.ok(
+    leakRes.checks.some((c) => !c.pass && c.name === "no hardcoded secrets or scanner-tripwire literals"),
+    JSON.stringify(leakRes.checks.filter((c) => !c.pass)),
+  );
+  unlinkSync(join(targetDir, "leak.json"));
+
+  // Unreplaced TODO in payload README.md, LICENSE, and agents/*.md must warn
+  writeFileSync(join(targetDir, "plugins/demo-ship/README.md"), "# Demo\nTODO: fill payload readme\n");
+  writeFileSync(join(targetDir, "LICENSE"), "Copyright 2026 TODO-your-name\n");
+  const todoRes = shipCheck(targetDir, { skipAgy: true });
+  const todoWarns = todoRes.warnings.filter((w) => w.name.includes("unreplaced TODO"));
+  assert.ok(todoWarns.some((w) => w.name.includes("LICENSE")), JSON.stringify(todoWarns));
+  assert.ok(todoWarns.some((w) => w.name.includes("plugins/demo-ship/README.md")), JSON.stringify(todoWarns));
 });
