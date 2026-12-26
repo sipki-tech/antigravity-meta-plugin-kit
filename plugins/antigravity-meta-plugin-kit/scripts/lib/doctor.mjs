@@ -13,10 +13,117 @@ import { parseFrontmatter } from "./frontmatter.mjs";
 import { readJsonc } from "./fsutil.mjs";
 import { findManifest, flattenHooks, lintPlugin, MAX_BODY_BYTES } from "./lint.mjs";
 import { isDir, isFile, resolveInside } from "./lint/helpers.mjs";
+import { expandRuleIncludes } from "./lint/rules.mjs";
 
 export const DEFAULT_RULES_BUDGET_TOKENS = 20000;
+export const DEFAULT_CUSTOMIZATION_BUDGET_TOKENS = 20000;
+export const WARN_SKILLS_CATALOG_TOKENS = 8000;
 const WARN_RULES_BUDGET_TOKENS = 15000;
 const WORKSPACE_AGENT_DIRS = [".agents", ".agent", "_agents", "_agent"];
+
+const SKILL_AFFIXES = new Set(["claude", "agy", "antigravity", "plugin", "skill"]);
+const SKILL_STEM_STOPWORDS = new Set([
+  "demo",
+  "test",
+  "tests",
+  "testing",
+  "help",
+  "example",
+  "examples",
+  "cli",
+  "audit",
+  "check",
+  "guide",
+  "guides",
+  "review",
+  "debug",
+  "debugging",
+  "build",
+  "init",
+  "sync",
+  "doc",
+  "docs",
+  "config",
+  "setup",
+  "tool",
+  "tools",
+  "helper",
+  "script",
+  "scripts",
+  "skills",
+  "plugins",
+  "create",
+  "update",
+  "delete",
+  "list",
+  "search",
+  "find",
+  "edit",
+  "read",
+  "write",
+  "run",
+  "fix",
+  "core",
+  "base",
+  "main",
+  "common",
+  "shared",
+  "util",
+  "utils",
+  "meta",
+  "local",
+  "global",
+  "remote",
+  "web",
+  "app",
+  "api",
+  "dev",
+  "code",
+  "file",
+  "files",
+  "data",
+  "info",
+  "status",
+  "new",
+  "use",
+  "using",
+  "manage",
+  "manager",
+  "get",
+  "set",
+  "add",
+  "remove",
+  "open",
+  "start",
+  "stop",
+  "mode",
+  "plan",
+  "work",
+  "workflow",
+  "agent",
+  "agents",
+]);
+
+function normalizeSkillTokens(skillName) {
+  return String(skillName ?? "")
+    .toLowerCase()
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .filter((t) => !SKILL_AFFIXES.has(t))
+    .map((t) => (t === "a11y" ? "accessibility" : t));
+}
+
+function extractQuotedTriggers(description) {
+  const positivePart = String(description ?? "")
+    .replace(/\b(?:don't|do\s+not|never)\s+use\b[\s\S]*/i, "")
+    .replace(/\bnot\s+for\b[\s\S]*/i, "");
+  const out = new Set();
+  for (const m of positivePart.matchAll(/"([^"\n]{6,})"/g)) {
+    const norm = m[1].trim().toLowerCase().replace(/\s+/g, " ");
+    if (norm.length >= 6) out.add(norm);
+  }
+  return [...out];
+}
 
 function realOrResolved(p) {
   try {
@@ -185,20 +292,35 @@ function readPluginRegistryPaths(pluginDir, filename) {
 function scanSkillsInDir(skillsDir, sourceLabel, standalone, { includeOnly = null, exclude = null } = {}) {
   const out = [];
   if (!isDir(skillsDir)) return out;
+  const buildSkillEntry = (skillMd, fallbackName) => {
+    const raw = readFileSync(skillMd, "utf8");
+    const { data, bodyBytes } = parseFrontmatter(raw);
+    const name =
+      typeof data?.name === "string" && data.name.trim() ? data.name.trim() : fallbackName;
+    const description = String(data?.description ?? "").replace(/\s+/g, " ").trim();
+    const descriptionBytes = Buffer.byteLength(description, "utf8");
+    const slashOnly = data?.["disable-model-invocation"] === true;
+    const catalogBytes = slashOnly
+      ? 0
+      : Buffer.byteLength(`- ${name} (${skillMd}): ${description}\n`, "utf8");
+    return {
+      name,
+      path: skillMd,
+      source: sourceLabel,
+      standalone,
+      bodyBytes,
+      description,
+      descriptionBytes,
+      catalogBytes,
+      slashOnly,
+      shadowedByWorkspace: false,
+    };
+  };
   const directMd = join(skillsDir, "SKILL.md");
   if (isFile(directMd)) {
     const dirName = basename(skillsDir);
     if (!passesIncludeExclude(dirName, skillsDir, includeOnly, exclude)) return out;
-    const raw = readFileSync(directMd, "utf8");
-    const { data, bodyBytes } = parseFrontmatter(raw);
-    out.push({
-      name: typeof data?.name === "string" ? data.name : dirName,
-      path: directMd,
-      source: sourceLabel,
-      standalone,
-      bodyBytes,
-      slashOnly: data?.["disable-model-invocation"] === true,
-    });
+    out.push(buildSkillEntry(directMd, dirName));
     return out;
   }
   for (const entry of readdirSync(skillsDir, { withFileTypes: true })) {
@@ -207,16 +329,7 @@ function scanSkillsInDir(skillsDir, sourceLabel, standalone, { includeOnly = nul
     if (!passesIncludeExclude(entry.name, full, includeOnly, exclude)) continue;
     const skillMd = join(full, "SKILL.md");
     if (!isFile(skillMd)) continue;
-    const raw = readFileSync(skillMd, "utf8");
-    const { data, bodyBytes } = parseFrontmatter(raw);
-    out.push({
-      name: typeof data?.name === "string" ? data.name : entry.name,
-      path: skillMd,
-      source: sourceLabel,
-      standalone,
-      bodyBytes,
-      slashOnly: data?.["disable-model-invocation"] === true,
-    });
+    out.push(buildSkillEntry(skillMd, entry.name));
   }
   return out;
 }
@@ -250,31 +363,39 @@ function scanAgentsInDir(agentsDir, sourceLabel, { includeOnly = null, exclude =
   return out;
 }
 
-function scanRuleFile(fullPath, sourceLabel, standalone) {
+function scanRuleFile(fullPath, sourceLabel, standalone, rootDir = dirname(fullPath)) {
   const fileName = basename(fullPath);
   const raw = readFileSync(fullPath, "utf8");
-  const { data, bodyBytes } = parseFrontmatter(raw);
+  const { data, body } = parseFrontmatter(raw);
   const isPlainAlwaysOn = fileName === "AGENTS.md" || fileName === "GEMINI.md";
   if (fileName === "README.md" && data === null) return null;
   const trigger = isPlainAlwaysOn ? "always_on" : data?.trigger ?? "invalid";
+  const effectiveBody = expandRuleIncludes(body, fullPath, rootDir);
+  const effectiveBytes = Buffer.byteLength(effectiveBody, "utf8");
   return {
     path: fullPath,
     source: sourceLabel,
     standalone,
     trigger,
-    bodyBytes,
+    bodyBytes: effectiveBytes,
     totalBytes: Buffer.byteLength(raw, "utf8"),
   };
 }
 
-function scanRulesInDir(rulesDir, sourceLabel, standalone, { includeOnly = null, exclude = null } = {}) {
+function scanRulesInDir(
+  rulesDir,
+  sourceLabel,
+  standalone,
+  { includeOnly = null, exclude = null, rootDir = null } = {},
+) {
   const out = [];
   if (!isDir(rulesDir)) return out;
+  const effectiveRoot = rootDir ?? rulesDir;
   for (const entry of readdirSync(rulesDir, { withFileTypes: true })) {
     const full = join(rulesDir, entry.name);
     if (!isFile(full) || !entry.name.endsWith(".md")) continue;
     if (!passesIncludeExclude(entry.name, full, includeOnly, exclude)) continue;
-    const item = scanRuleFile(full, sourceLabel, standalone);
+    const item = scanRuleFile(full, sourceLabel, standalone, effectiveRoot);
     if (item) out.push(item);
   }
   return out;
@@ -537,7 +658,9 @@ export function runDoctor({ homeDir = homedir(), workspaceDir = process.cwd() } 
       const p = join(dir, rootFile);
       if (isFile(p)) {
         const raw = readFileSync(p, "utf8");
-        const bytes = Buffer.byteLength(raw, "utf8");
+        const { body } = parseFrontmatter(raw);
+        const expanded = expandRuleIncludes(body, p, repoRoot ?? dir);
+        const bytes = Buffer.byteLength(expanded, "utf8");
         pushRules([
           {
             path: p,
@@ -545,7 +668,7 @@ export function runDoctor({ homeDir = homedir(), workspaceDir = process.cwd() } 
             standalone: true,
             trigger: "always_on",
             bodyBytes: bytes,
-            totalBytes: bytes,
+            totalBytes: Buffer.byteLength(raw, "utf8"),
           },
         ]);
       }
@@ -556,7 +679,7 @@ export function runDoctor({ homeDir = homedir(), workspaceDir = process.cwd() } 
     const parentDir = dirname(wsAgentDir);
     pushSkills(scanSkillsInDir(join(wsAgentDir, "skills"), label, true));
     pushAgents(scanAgentsInDir(join(wsAgentDir, "agents"), label));
-    pushRules(scanRulesInDir(join(wsAgentDir, "rules"), label, true));
+    pushRules(scanRulesInDir(join(wsAgentDir, "rules"), label, true, { rootDir: repoRoot ?? parentDir }));
 
     for (const e of loadJsonRegistry(join(wsAgentDir, "skills.json"), {
       baseDir: parentDir,
@@ -590,10 +713,12 @@ export function runDoctor({ homeDir = homedir(), workspaceDir = process.cwd() } 
       add,
     })) {
       if (isFile(e.path) && e.path.endsWith(".md")) {
-        const item = scanRuleFile(e.path, `${label}:rules.json`, true);
+        const item = scanRuleFile(e.path, `${label}:rules.json`, true, repoRoot ?? parentDir);
         if (item) pushRules([item]);
       } else {
-        pushRules(scanRulesInDir(e.path, `${label}:rules.json`, true, e));
+        pushRules(
+          scanRulesInDir(e.path, `${label}:rules.json`, true, { ...e, rootDir: repoRoot ?? parentDir }),
+        );
       }
     }
   }
@@ -686,13 +811,13 @@ export function runDoctor({ homeDir = homedir(), workspaceDir = process.cwd() } 
     }
 
     // Collect rules (default rules/ + rules.json)
-    pushRules(scanRulesInDir(join(p.dir, "rules"), label, false));
+    pushRules(scanRulesInDir(join(p.dir, "rules"), label, false, { rootDir: p.dir }));
     for (const rp of readPluginRegistryPaths(p.dir, "rules.json")) {
       if (isFile(rp) && rp.endsWith(".md")) {
-        const item = scanRuleFile(rp, label, false);
+        const item = scanRuleFile(rp, label, false, p.dir);
         if (item) pushRules([item]);
       } else if (isDir(rp)) {
-        pushRules(scanRulesInDir(rp, label, false));
+        pushRules(scanRulesInDir(rp, label, false, { rootDir: p.dir }));
       }
     }
 
@@ -712,8 +837,12 @@ export function runDoctor({ homeDir = homedir(), workspaceDir = process.cwd() } 
   pushSkills(scanSkillsInDir(join(globalCfg, "skills"), "global:~/.gemini/config", true));
   pushSkills(scanSkillsInDir(join(home, ".agents", "skills"), "global:~/.agents/skills", true));
   pushAgents(scanAgentsInDir(join(globalCfg, "agents"), "global:~/.gemini/config"));
-  pushRules(scanRulesInDir(join(globalCfg, "rules"), "global:~/.gemini/config", true));
-  pushRules(scanRulesInDir(join(home, ".agents", "rules"), "global:~/.agents/rules", true));
+  pushRules(scanRulesInDir(join(globalCfg, "rules"), "global:~/.gemini/config", true, { rootDir: globalCfg }));
+  pushRules(
+    scanRulesInDir(join(home, ".agents", "rules"), "global:~/.agents/rules", true, {
+      rootDir: join(home, ".agents"),
+    }),
+  );
 
   for (const e of loadJsonRegistry(join(globalCfg, "skills.json"), {
     baseDir: globalCfg,
@@ -746,18 +875,25 @@ export function runDoctor({ homeDir = homedir(), workspaceDir = process.cwd() } 
     workspaceScoped: false,
     add,
   })) {
+    const ruleRoot = isInsideDir(e.path, globalCfg)
+      ? globalCfg
+      : isDir(e.path)
+        ? e.path
+        : dirname(e.path);
     if (isFile(e.path) && e.path.endsWith(".md")) {
-      const item = scanRuleFile(e.path, "global:rules.json", true);
+      const item = scanRuleFile(e.path, "global:rules.json", true, ruleRoot);
       if (item) pushRules([item]);
     } else {
-      pushRules(scanRulesInDir(e.path, "global:rules.json", true, e));
+      pushRules(scanRulesInDir(e.path, "global:rules.json", true, { ...e, rootDir: ruleRoot }));
     }
   }
 
   const globalGeminiMd = join(home, ".gemini", "GEMINI.md");
   if (isFile(globalGeminiMd)) {
     const raw = readFileSync(globalGeminiMd, "utf8");
-    const bytes = Buffer.byteLength(raw, "utf8");
+    const { body } = parseFrontmatter(raw);
+    const expanded = expandRuleIncludes(body, globalGeminiMd, join(home, ".gemini"));
+    const bytes = Buffer.byteLength(expanded, "utf8");
     pushRules([
       {
         path: globalGeminiMd,
@@ -765,24 +901,15 @@ export function runDoctor({ homeDir = homedir(), workspaceDir = process.cwd() } 
         standalone: true,
         trigger: "always_on",
         bodyBytes: bytes,
-        totalBytes: bytes,
+        totalBytes: Buffer.byteLength(raw, "utf8"),
       },
     ]);
   }
 
-  // 3. Detect skill & agent collisions and standalone 24KB hard truncation caps
-  const seenSkills = new Map();
+  const skillsByName = new Map();
   for (const s of skills) {
-    if (seenSkills.has(s.name)) {
-      const winner = seenSkills.get(s.name);
-      const bothGlobal = winner.source.startsWith("global:") && s.source.startsWith("global:");
-      const relation = bothGlobal
-        ? `co-loaded from both ${winner.source} (${winner.path}) and ${s.source} (${s.path})`
-        : `${winner.source} (${winner.path}) shadows ${s.source} (${s.path})`;
-      add("warn", "collision", `skill:${s.name}`, `duplicate skill "${s.name}" — ${relation}`);
-    } else {
-      seenSkills.set(s.name, s);
-    }
+    if (!skillsByName.has(s.name)) skillsByName.set(s.name, []);
+    skillsByName.get(s.name).push(s);
     if (s.bodyBytes > MAX_BODY_BYTES && s.standalone) {
       add(
         "error",
@@ -791,6 +918,189 @@ export function runDoctor({ homeDir = homedir(), workspaceDir = process.cwd() } 
         `skill "${s.name}" body is ${s.bodyBytes} B (exceeds hard ${MAX_BODY_BYTES} B truncation cap)`,
       );
     }
+  }
+
+  for (const [skillName, group] of skillsByName) {
+    if (group.length < 2) continue;
+    const wsWinner = group.find((x) => x.source.startsWith("workspace:"));
+    if (wsWinner) {
+      const shadowed = group.filter((x) => x !== wsWinner);
+      for (const s of shadowed) s.shadowedByWorkspace = true;
+      if (shadowed.length === 1) {
+        const dup = shadowed[0];
+        add(
+          "warn",
+          "collision",
+          `skill:${skillName}`,
+          `duplicate skill "${skillName}" — ${wsWinner.source} (${wsWinner.path}) shadows ${dup.source} (${dup.path})`,
+        );
+      } else {
+        const list = shadowed.map((d) => `${d.source} (${d.path})`).join(", ");
+        add(
+          "warn",
+          "collision",
+          `skill:${skillName}`,
+          `duplicate skill "${skillName}" — ${wsWinner.source} (${wsWinner.path}) shadows ${shadowed.length} lower-priority copies: ${list}`,
+        );
+      }
+    } else if (group.length === 2) {
+      const [a, b] = group;
+      add(
+        "warn",
+        "collision",
+        `skill:${skillName}`,
+        `duplicate skill "${skillName}" — co-loaded from both ${a.source} (${a.path}) and ${b.source} (${b.path})`,
+      );
+    } else {
+      const list = group.map((g) => `${g.source} (${g.path})`).join(", ");
+      add(
+        "warn",
+        "collision",
+        `skill:${skillName}`,
+        `duplicate skill "${skillName}" — co-loaded from ${group.length} global sources: ${list}`,
+      );
+    }
+  }
+
+  const shadowedSkills = skills.filter((s) => s.shadowedByWorkspace);
+  const effectiveSkills = skills.filter((s) => !s.shadowedByWorkspace);
+  const slashOnlySkills = effectiveSkills.filter((s) => s.slashOnly);
+  const activeSkills = effectiveSkills.filter((s) => !s.slashOnly);
+
+  const skillsDescriptionBytes = activeSkills.reduce((acc, s) => acc + s.descriptionBytes, 0);
+  const skillsCatalogBytes = activeSkills.reduce((acc, s) => acc + s.catalogBytes, 0);
+  const skillsEstimatedTokens = Math.ceil(skillsCatalogBytes / 4);
+  const topConsumers = [...activeSkills]
+    .sort((a, b) => b.catalogBytes - a.catalogBytes || a.name.localeCompare(b.name))
+    .slice(0, 10)
+    .map((s) => ({
+      name: s.name,
+      source: s.source,
+      path: s.path,
+      descriptionBytes: s.descriptionBytes,
+      catalogBytes: s.catalogBytes,
+      estimatedTokens: Math.ceil(s.catalogBytes / 4),
+    }));
+
+  const bytesBySource = new Map();
+  for (const s of activeSkills) {
+    bytesBySource.set(s.source, (bytesBySource.get(s.source) ?? 0) + s.catalogBytes);
+  }
+  const topSourcesText = [...bytesBySource.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 3)
+    .map(([src, bytes]) => `${src} (~${Math.ceil(bytes / 4)} tokens)`)
+    .join(", ");
+
+  if (skillsEstimatedTokens > DEFAULT_CUSTOMIZATION_BUDGET_TOKENS) {
+    add(
+      "error",
+      "skills-budget",
+      "skillsCatalog",
+      `active model-invocable skills catalog totals ~${skillsEstimatedTokens} tokens (${skillsCatalogBytes} B across ${activeSkills.length} skill(s)), exceeding Antigravity's ${DEFAULT_CUSTOMIZATION_BUDGET_TOKENS}-token shared customization budget (top sources: ${topSourcesText})`,
+    );
+  } else if (skillsEstimatedTokens > WARN_SKILLS_CATALOG_TOKENS) {
+    add(
+      "warn",
+      "skills-budget",
+      "skillsCatalog",
+      `active model-invocable skills catalog totals ~${skillsEstimatedTokens} tokens (${skillsCatalogBytes} B across ${activeSkills.length} skill(s)) — high share of Antigravity's ${DEFAULT_CUSTOMIZATION_BUDGET_TOKENS}-token shared customization budget (top sources: ${topSourcesText})`,
+    );
+  }
+
+  const skillsBySource = new Map();
+  for (const s of effectiveSkills) {
+    if (!skillsBySource.has(s.source)) skillsBySource.set(s.source, []);
+    skillsBySource.get(s.source).push(s);
+  }
+  for (const [source, list] of skillsBySource) {
+    const hidden = list.filter((s) => s.slashOnly);
+    const hiddenCount = hidden.length;
+    const sourceTotal = list.length;
+    if ((hiddenCount >= 5 && hiddenCount / sourceTotal >= 0.5) || hiddenCount >= 10) {
+      const sample = hidden
+        .slice(0, 5)
+        .map((s) => s.name)
+        .join(", ");
+      const more = hiddenCount > 5 ? `, +${hiddenCount - 5} more` : "";
+      add(
+        "warn",
+        "skills-visibility",
+        source,
+        `${hiddenCount}/${sourceTotal} skill(s) set disable-model-invocation: true and are hidden from model routing (${sample}${more})`,
+      );
+    }
+  }
+
+  const stemGroups = new Map();
+  const phraseGroups = new Map();
+  const activeWithTokens = activeSkills.map((s) => {
+    const tokens = normalizeSkillTokens(s.name);
+    const fullStem = tokens.join("-");
+    return { skill: s, tokens, fullStem };
+  });
+
+  const singleTokenStems = new Set();
+  for (const { tokens, fullStem } of activeWithTokens) {
+    if (tokens.length === 1 && fullStem.length >= 3 && !SKILL_STEM_STOPWORDS.has(fullStem)) {
+      singleTokenStems.add(fullStem);
+    }
+  }
+
+  for (const { skill, tokens, fullStem } of activeWithTokens) {
+    const stems = new Set();
+    if (fullStem.length >= 3 && (tokens.length > 1 || !SKILL_STEM_STOPWORDS.has(fullStem))) {
+      stems.add(fullStem);
+    }
+    for (const t of tokens) {
+      if (singleTokenStems.has(t)) stems.add(t);
+    }
+    for (const stem of stems) {
+      if (!stemGroups.has(stem)) stemGroups.set(stem, []);
+      stemGroups.get(stem).push(skill);
+    }
+    for (const phrase of extractQuotedTriggers(skill.description)) {
+      if (!phraseGroups.has(phrase)) phraseGroups.set(phrase, []);
+      phraseGroups.get(phrase).push(skill);
+    }
+  }
+
+  const validStemEntries = [];
+  for (const [stem, items] of stemGroups) {
+    const uniqueSources = new Set(items.map((x) => x.source));
+    const uniqueNames = new Set(items.map((x) => x.name));
+    if (uniqueSources.size < 2 || uniqueNames.size < 2) continue;
+    const key = items
+      .map((x) => `${x.source}:${x.name}:${x.path}`)
+      .sort()
+      .join("|");
+    validStemEntries.push({ stem, items, key });
+  }
+  validStemEntries.sort((a, b) => b.stem.length - a.stem.length || a.stem.localeCompare(b.stem));
+  const seenOverlapSets = new Set();
+  for (const { stem, items, key } of validStemEntries) {
+    if (seenOverlapSets.has(key)) continue;
+    seenOverlapSets.add(key);
+    const members = items.map((x) => `${x.name} (${x.source})`).join(", ");
+    add(
+      "warn",
+      "skill-overlap",
+      `stem:${stem}`,
+      `skills across different sources share domain stem "${stem}": ${members}`,
+    );
+  }
+
+  for (const [phrase, items] of [...phraseGroups.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const uniqueSources = new Set(items.map((x) => x.source));
+    const uniqueNames = new Set(items.map((x) => x.name));
+    if (uniqueSources.size < 2 || uniqueNames.size < 2) continue;
+    const members = items.map((x) => `${x.name} (${x.source})`).join(", ");
+    add(
+      "warn",
+      "skill-overlap",
+      `phrase:"${phrase}"`,
+      `skills across different sources share quoted trigger phrase "${phrase}": ${members}`,
+    );
   }
 
   const seenAgents = new Map();
@@ -855,6 +1165,17 @@ export function runDoctor({ homeDir = homedir(), workspaceDir = process.cwd() } 
       estimatedTokens,
       budgetTokens: DEFAULT_RULES_BUDGET_TOKENS,
       files: alwaysOnFiles,
+    },
+    skillsCatalog: {
+      totalCount: skills.length,
+      activeCount: activeSkills.length,
+      slashOnlyCount: slashOnlySkills.length,
+      shadowedCount: shadowedSkills.length,
+      descriptionBytes: skillsDescriptionBytes,
+      totalBytes: skillsCatalogBytes,
+      estimatedTokens: skillsEstimatedTokens,
+      customizationBudgetTokens: DEFAULT_CUSTOMIZATION_BUDGET_TOKENS,
+      topConsumers,
     },
     counts: {
       pluginsTotal: pluginSummaries.length,

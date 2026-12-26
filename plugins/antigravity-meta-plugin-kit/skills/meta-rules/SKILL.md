@@ -37,11 +37,18 @@ token tax.
    - **Never use `{ts,tsx}` brace expansion** — Antigravity splits on commas
      first, which breaks braces (and `agy plugin validate` does not catch it;
      `lint.mjs` warns). Prefix workspace-relative patterns with `**/`.
-3. **Respect size limits and context budget:**
-   - **Per-file cap:** 24,000 bytes (after expanding `@[label](path)` includes);
-     anything above is truncated on line boundaries and warns.
-   - **Aggregate rules budget:** 20,000 tokens across all always-on/global
-     rules (`defaultRulesBudget`); over-budget rules demote to path pointers.
+3. **Respect size limits and context budgets:**
+   - **Per-file cap:** 24,000 bytes measured *after* expanding local
+     `@[label](path)` includes (checked offline by `lint.mjs --strict` at 20 KB
+     warn / 24 KB error with cycle and containment guards); anything above is
+     truncated on line boundaries and warns.
+   - **Dedicated 20,000-token `defaultRulesBudget`:** applies across active
+     always-on/global rules (builtin plugin rules are exempt); over-budget
+     rules demote to path pointers.
+   - **Separate 20,000-token shared customization summary budget:** caps
+     skills, workflows, subagents, and MCP tool summaries together (built-in
+     skills exempt); since `agy 1.6.4`, `evictionPriority` evicts skills,
+     workflows, and subagents before MCP tools within the same scope.
    - **Keep always-on rules ultra-lean (40–100 lines, <=150 max):** include
      only non-discoverable invariants and forbidden patterns; move reference
      docs to a skill's `references/`.

@@ -39,7 +39,13 @@ body truncation limit.
 4. **Token & size discipline:** Antigravity silently **truncates `SKILL.md`
    bodies above 24,000 bytes** (frontmatter excluded; even several official
    Google plugins hit this warning). Keep `SKILL.md` under ~100 lines (~4–8 KB)
-   and move heavy reference material into `references/` or `resources/`.
+   and move heavy reference material into `references/` or `resources/`. Also
+   keep `description` tight: every model-invocable skill adds
+   `- <name> (<path>): <description>\n` to the shared 20,000-token
+   customization budget, and since `agy 1.6.4` `evictionPriority` evicts skills
+   before MCP tools within the same scope when over budget (run
+   `meta-kit doctor` to audit `<skills>` token share, slash-only visibility,
+   and cross-source overlaps).
 5. **Validate:** run `node "$KIT/scripts/lint.mjs" --strict .` and
    `agy plugin validate --strict --json <payload>`.
 

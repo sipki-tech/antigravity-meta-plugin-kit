@@ -129,12 +129,16 @@ plugins (`gcalendar`, `gdocs`, `gdrive`, `gsheets`, `gslides`) ship:
 1. A self-contained CLI binary or Node script in `scripts/` plus a self-registering
    executable shim (`skills/<name>-cli/scripts/<name>` symlinking into
    `$ANTIGRAVITY_APP_DATA_DIR/bin/<name>`) so invoking bare `<name>` triggers
-   Credential Proxy injection (`"clis": ["<name>"]`), and optional `binaries.json`,
-   `policy.json`, and `remote_auth.json` companion manifests for compiled binaries.
+   Credential Proxy injection (`"clis": ["<name>"]`), and optional
+   `alternative_auth.json`, `remote_auth.json`, `binaries.json`, and
+   `policy.json` companion manifests for compiled binaries.
 2. A declarative `auth.json` (OAuth2 or API key flow managed natively by
-   Antigravity; since `1.5.29`, provider entries also accept
-   `additionalAllowedUnauthenticatedHTTPHosts` for redirect hosts that must not
-   receive credentials).
+   Antigravity; `agy 1.6.4` enforces strict unknown-field rejection on
+   `auth.json` and `alternative_auth.json` — only `type: "oauth2" | "api_key"`
+   plus privileged `"ssoproxy"`, `delivery: "" | "env"`, `"optional": true` on
+   `api_key` only, optional `oauth2.scopes` / desktop `oauth2.clientSecret`,
+   `basicAuthUsers` matching `domains`, `identity.url` inside `domains`,
+   `setupUrl`, and `additionalAllowedUnauthenticatedHTTPHosts`).
 3. A lean `SKILL.md` teaching the agent the exact CLI commands and flags.
 
 Also keep MCP tool-name prefixes `mcp_<plugin>_<server>_` at `<= 32` characters
@@ -143,9 +147,11 @@ outside `[A-Za-z0-9_-]` hard-error in `agy 1.5.25+` and `meta-kit lint --strict`
 
 Choose **bundled CLI + skill** when operations are stateless request/response
 commands with small flags (scaffold directly with
-`meta-kit.mjs create my-plugin --minimal --with-cli`, and validate `auth.json`
-with `lint.mjs --strict`, since `agy plugin validate` currently skips
-`auth.json`); choose **MCP** when you need persistent connections, structured
-JSON tool schemas, resources, or MCP Apps UI.
+`meta-kit.mjs create my-plugin --minimal --with-cli`, and validate with
+`meta-kit lint --strict`, which matches `agy 1.6.4` `auth.json` rules while
+also validating `alternative_auth.json`, `remote_auth.json`, `binaries.json`,
+`policy.json`, bare-host `domains`, safe `clis`, and literal `env` secrets that
+`agy plugin validate` does not check); choose **MCP** when you need persistent
+connections, structured JSON tool schemas, resources, or MCP Apps UI.
 
 Next: [Plugin manifest & layouts](plugin-manifest.md) · [Skills](skills.md) · [Internals](../internals.md)

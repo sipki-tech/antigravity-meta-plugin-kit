@@ -130,11 +130,17 @@ Workspace-плагины Google (`gcalendar`, `gdocs`, `gdrive`, `gsheets`, `gsl
 1. Самодостаточный CLI или Node-скрипт в `scripts/` плюс саморегистрирующийся
    исполняемый шим (`skills/<name>-cli/scripts/<name>`, создающий симлинк в
    `$ANTIGRAVITY_APP_DATA_DIR/bin/<name>`), чтобы вызов голого `<name>` получал
-   инъекцию ключей из Credential Proxy (`"clis": ["<name>"]`), а для нативных
-   бинарей — опциональные `binaries.json`, `policy.json` и `remote_auth.json`.
-2. Декларативный `auth.json` (OAuth2 или API-ключ, управляемые Antigravity; с
-   `1.5.29` провайдеры также принимают `additionalAllowedUnauthenticatedHTTPHosts`
-   для redirect-хостов, куда нельзя прокидывать креденшалы).
+   инъекцию ключей из Credential Proxy (`"clis": ["<name>"]`), и опциональные
+   сопутствующие манифесты `alternative_auth.json`, `remote_auth.json`,
+   `binaries.json` и `policy.json` для скомпилированных бинарей.
+2. Декларативный `auth.json` (поток OAuth2 или API-ключа под управлением
+   Antigravity; `agy 1.6.4` жёстко отклоняет неизвестные поля в `auth.json` и
+   `alternative_auth.json` — допустимы только `type: "oauth2" | "api_key"` и
+   привилегированный `"ssoproxy"`, `delivery: "" | "env"`, `"optional": true`
+   только при `api_key`, опциональные `oauth2.scopes` / desktop
+   `oauth2.clientSecret`, `basicAuthUsers`, соответствующие `domains`,
+   `identity.url` внутри `domains`, `setupUrl` и
+   `additionalAllowedUnauthenticatedHTTPHosts`).
 3. Компактный `SKILL.md`, обучающий агента точным командам и флагам.
 
 Также держите префикс имён MCP-инструментов `mcp_<plugin>_<server>_` не длиннее
@@ -143,9 +149,12 @@ Workspace-плагины Google (`gcalendar`, `gdocs`, `gdrive`, `gsheets`, `gsl
 `meta-kit lint --strict`).
 
 Выбирайте **CLI + скилл** для stateless-команд с простыми флагами (генерируется
-командой `meta-kit.mjs create my-plugin --minimal --with-cli`, а `auth.json`
-проверяется через `lint.mjs --strict`, так как `agy plugin validate` сейчас
-пропускает `auth.json`); выбирайте **MCP**, когда нужны постоянное соединение,
-строгие JSON-схемы инструментов, ресурсы или интерфейс MCP Apps.
+командой `meta-kit.mjs create my-plugin --minimal --with-cli` и проверяется
+через `meta-kit lint --strict`, который совпадает с правилами `auth.json` в
+`agy 1.6.4` и дополнительно валидирует `alternative_auth.json`,
+`remote_auth.json`, `binaries.json`, `policy.json`, голые хосты `domains`,
+безопасные `clis` и буквальные секреты `env`, которые `agy plugin validate` не
+проверяет); выбирайте **MCP**, когда нужны постоянное соединение, строгие
+JSON-схемы инструментов, ресурсы или интерфейс MCP Apps.
 
 Далее: [Манифест и раскладки](plugin-manifest.ru.md) · [Скиллы](skills.ru.md) · [Внутренности](../internals.md)

@@ -39,7 +39,7 @@ the user's session.
      `${PLUGIN_ROOT}`/`$PLUGIN_ROOT` in commands; `$PLUGIN_DATA` is available in
      env for installed plugins), `timeout` (integer seconds; default 30 -> set
      10–15 explicitly).
-3. **Verified wire contracts (`agy 1.5.17–1.6.0`, camelCase JSON):**
+3. **Verified wire contracts (`agy 1.5.17–1.6.4`, camelCase JSON):**
    - **Common stdin (all 6 events, incl. `SessionStart`):** `conversationId`,
      `rootConversationId` (`1.6.0+`), `workspacePaths`, `transcriptPath`,
      `artifactDirectoryPath`, `modelName`, `lastUserInput`, `hookEventName`,
@@ -48,9 +48,11 @@ the user's session.
    - **`PreToolUse`:** input adds `toolCall: {id, name, args}`, `stepIdx`.
      Output: `{"decision": "allow"|"deny"|"ask"|"force_ask", "reason"?,
      "permissionOverrides"?, "overwrite"?}` (`overwrite` performs shallow
-     top-level merge into `toolCall.args`; `auto_approve` and
+     top-level merge into `toolCall.args` and `agy 1.6.2+` shows the rewritten
+     call in permission prompts/previews; `auto_approve` and
      `deny_unless_prior_grant` also work; since `1.5.30`, exit 0 with `{}`
-     defaults to `"allow"`).
+     defaults to `"allow"`; since `1.6.4`, `/plugin` requires explicit `y`/`Y`
+     confirmation before enabling plugins with hooks).
    - **`PostToolUse`:** input adds `toolCall`, `stepIdx`, `error`, `result`
      (`1.5.22+`; read via `toolResultOf(input)`). Output `{}` or
      `overwriteResultResponse(text)` (`{"overwriteResult": "<string>"}`,

@@ -29,8 +29,11 @@ plugin environment.
      dead `grep_search`, `PromptHook` runtime failures, unguarded `Stop` hooks,
      global `Stop` hooks firing across unrelated workspaces, `/sse` MCP URLs,
      `{a,b}` globs, or malformed `auth.json`.
-   - **Hard platform limits:** files over 24,000 bytes (silent truncation) or
-     active `always_on` rules approaching/exceeding the 20,000-token
-     `defaultRulesBudget` (demotion to path pointers).
+   - **Hard platform limits & skill hygiene:** files over 24,000 bytes (silent
+     truncation), active `always_on` rules approaching/exceeding the
+     20,000-token `defaultRulesBudget`, `<skills>` catalog token share (`>8k`
+     warn / `>20k` error under `agy 1.6.4` `evictionPriority`), high slash-only
+     hidden ratios (`skills-visibility`), and cross-source trigger/stem
+     overlaps (`skill-overlap`).
 3. For each finding, propose the exact minimal command or edit to resolve it
    (such as `agy plugin disable <dir>` or the exact file path to fix).

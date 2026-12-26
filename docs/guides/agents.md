@@ -72,11 +72,14 @@ Supported frontmatter fields:
 | `inheritCustomizations` | boolean | Mutually exclusive with `inheritScopes`. |
 | `hidden`, `disabled`, `icon`, `logo` | metadata | Optional UI metadata; unknown keys are ignored silently. |
 
-## Choosing `model:` (live `agy 1.5.17–1.6.0` tier mapping)
+## Choosing `model:` (live `agy 1.5.17–1.6.4` tier mapping)
 
-Antigravity accepts **only** the four abstract tiers (`inherit`, `flash_lite`,
-`flash`, `pro`) or omitting `model:`. Live probes on `agy 1.6.0` resolved the
-tiers as follows:
+Static `agents/*.md` frontmatter accepts **only** the four abstract tiers
+(`inherit`, `flash_lite`, `flash`, `pro`) or omitting `model:` — even though
+since `agy 1.6.2` interactive subagent spawns on personal Google Accounts can
+select any Gemini model enabled in the user's model picker when the main
+conversation uses a Gemini model, concrete model IDs inside `agents/*.md`
+still hard-error in `agy 1.6.4`. Live probes resolved the tiers as follows:
 
 | `model:` value | Observed runtime model | When to use |
 |---|---|---|
@@ -112,6 +115,11 @@ and safer:
    non-interactively by default, omitting interactive tools (`ask_question`,
    `update_steps`) unless explicitly configured so they never stall waiting for
    user input.
+4. **Keep delegation depth shallow (`agy 1.6.4+`):** default maximum local
+   subagent nesting depth is **`5`** (reduced from `10` in `agy 1.6.4`;
+   `--remote-agent` sessions keep their existing limits). Calling
+   `invoke_subagent` from depth 5 fails with a nesting-depth error — design
+   flat fan-outs rather than deep recursive chains.
 
 ### Native tool registry
 

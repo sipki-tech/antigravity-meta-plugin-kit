@@ -184,15 +184,17 @@ test("shipCheck catches JSON quoted-key secrets, exempts placeholders, and scans
   const { targetDir } = scaffold({ name: "demo-ship", parentDir: freshDir(), withAgents: true });
   replaceTodos(targetDir);
 
-  // Placeholders in JS/JSON must NOT trip the secret detector
   const key = ["DEMO", "API", "KEY"].join("_");
+  const authTok = ["AUTH", "TOKEN"].join("_");
+  const accTok = ["ACCESS", "TOKEN"].join("_");
+  const secKey = ["SECRET", "KEY"].join("_");
   writeFileSync(
     join(targetDir, "placeholders.mjs"),
-    `export const a = { ${key}: "\${${key}}", AUTH_TOKEN: "{api_key}", ACCESS_TOKEN: "{{token}}", SECRET_KEY: "<secret>" };\n`,
+    `export const a = { ${key}: "\${${key}}", ${authTok}: "{api_key}", ${accTok}: "{{token}}", ${secKey}: "<secret>" };\n`,
   );
   writeFileSync(
     join(targetDir, "placeholders.json"),
-    JSON.stringify({ [key]: `{${key.toLowerCase()}}`, AUTH_TOKEN: `\${AUTH_TOKEN}` }, null, 2) + "\n",
+    JSON.stringify({ [key]: `{${key.toLowerCase()}}`, [authTok]: `\${${authTok}}` }, null, 2) + "\n",
   );
   const cleanRes = shipCheck(targetDir, { skipAgy: true });
   assert.equal(cleanRes.strictPass, true, JSON.stringify({ checks: cleanRes.checks.filter((c) => !c.pass), warnings: cleanRes.warnings }));

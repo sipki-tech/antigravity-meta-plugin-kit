@@ -301,3 +301,214 @@ test("doctor supports .jj repo roots, JSON registries (inherits/exclude/escape),
     );
   }
 });
+
+test("doctor tracks skillsCatalog budget, 3-way collisions, visibility ratios, and cross-source overlaps", () => {
+  const root = freshDir();
+  const home = join(root, "home");
+  const ws = join(root, "ws");
+  mkdirSync(ws, { recursive: true });
+
+  // 3-way global co-loaded collision ("tri-global") -> all 3 count in activeCount
+  createCleanPlugin(join(home, ".gemini", "config", "plugins", "p-one"), "p-one");
+  createCleanPlugin(join(home, ".gemini", "config", "plugins", "p-two"), "p-two");
+  for (const dir of [
+    join(home, ".gemini", "config", "plugins", "p-one", "skills", "tri-global"),
+    join(home, ".gemini", "config", "plugins", "p-two", "skills", "tri-global"),
+    join(home, ".agents", "skills", "tri-global"),
+  ]) {
+    wf(join(dir, "SKILL.md"), "---\nname: tri-global\ndescription: Tri. Use when testing.\n---\nBody\n");
+  }
+
+  // 3-way workspace shadowing ("tri-ws") -> workspace wins, 2 globals shadowed
+  for (const dir of [
+    join(ws, ".agents", "skills", "tri-ws"),
+    join(home, ".gemini", "config", "plugins", "p-one", "skills", "tri-ws"),
+    join(home, ".agents", "skills", "tri-ws"),
+  ]) {
+    wf(join(dir, "SKILL.md"), "---\nname: tri-ws\ndescription: Shadowed. Use when testing.\n---\nBody\n");
+  }
+
+  // Cross-source stem overlap: a11y-debugging (p-one) vs accessibility (~/.agents/skills)
+  wf(
+    join(home, ".gemini", "config", "plugins", "p-one", "skills", "a11y-debugging", "SKILL.md"),
+    '---\nname: a11y-debugging\ndescription: Debug ARIA. Use when user asks "audit my site".\n---\nBody\n',
+  );
+  wf(
+    join(home, ".agents", "skills", "accessibility", "SKILL.md"),
+    '---\nname: accessibility\ndescription: Check WCAG. Use when user asks "audit my site".\n---\nBody\n',
+  );
+  // Same-source skills sharing stem & phrase must NOT trigger skill-overlap
+  wf(
+    join(home, ".gemini", "config", "plugins", "p-two", "skills", "billing", "SKILL.md"),
+    '---\nname: billing\ndescription: Billing A. Use when user asks "unique phrase one".\n---\nBody\n',
+  );
+  wf(
+    join(home, ".gemini", "config", "plugins", "p-two", "skills", "billing-invoices", "SKILL.md"),
+    '---\nname: billing-invoices\ndescription: Billing B. Use when user asks "unique phrase one".\n---\nBody\n',
+  );
+
+  // Visibility threshold: p-hidden has 5/6 slash-only (triggers); p-fine has 3/11 slash-only (does NOT trigger)
+  const pHidden = join(home, ".gemini", "config", "plugins", "p-hidden");
+  createCleanPlugin(pHidden, "p-hidden");
+  for (let i = 1; i <= 5; i++) {
+    wf(
+      join(pHidden, "skills", `p-hidden-cmd-${i}`, "SKILL.md"),
+      `---\nname: p-hidden-cmd-${i}\ndescription: Slash command ${i}.\ndisable-model-invocation: true\n---\nBody\n`,
+    );
+  }
+  const pFine = join(home, ".gemini", "config", "plugins", "p-fine");
+  createCleanPlugin(pFine, "p-fine");
+  for (let i = 1; i <= 7; i++) {
+    wf(
+      join(pFine, "skills", `p-fine-exp-${i}`, "SKILL.md"),
+      `---\nname: p-fine-exp-${i}\ndescription: Expert ${i}. Use when doing task ${i}.\n---\nBody\n`,
+    );
+  }
+  for (let i = 1; i <= 3; i++) {
+    wf(
+      join(pFine, "skills", `p-fine-slash-${i}`, "SKILL.md"),
+      `---\nname: p-fine-slash-${i}\ndescription: Slash ${i}.\ndisable-model-invocation: true\n---\nBody\n`,
+    );
+  }
+
+  const report = runDoctor({ homeDir: home, workspaceDir: ws });
+  assert.equal(report.skillsCatalog.shadowedCount, 2);
+  assert.equal(report.skillsCatalog.slashOnlyCount, 8);
+  assert.ok(report.skillsCatalog.activeCount > 0);
+  assert.equal(
+    report.skillsCatalog.activeCount +
+      report.skillsCatalog.slashOnlyCount +
+      report.skillsCatalog.shadowedCount,
+    report.skillsCatalog.totalCount,
+  );
+  assert.ok(report.skillsCatalog.topConsumers.length <= 10);
+
+  assert.ok(
+    report.findings.some(
+      (f) => f.category === "collision" && f.subject === "skill:tri-global" && f.message.includes("3 global sources"),
+    ),
+    JSON.stringify(report.findings),
+  );
+  assert.ok(
+    report.findings.some(
+      (f) => f.category === "collision" && f.subject === "skill:tri-ws" && f.message.includes("shadows 2"),
+    ),
+    JSON.stringify(report.findings),
+  );
+  assert.ok(
+    report.findings.some((f) => f.category === "skills-visibility" && f.subject === "global:p-hidden"),
+    JSON.stringify(report.findings),
+  );
+  assert.equal(
+    report.findings.some((f) => f.category === "skills-visibility" && f.subject === "global:p-fine"),
+    false,
+    "3/11 slash-only plugin must not trigger skills-visibility",
+  );
+  assert.ok(
+    report.findings.some((f) => f.category === "skill-overlap" && f.subject === "stem:accessibility"),
+    JSON.stringify(report.findings),
+  );
+  assert.ok(
+    report.findings.some((f) => f.category === "skill-overlap" && f.subject === 'phrase:"audit my site"'),
+    JSON.stringify(report.findings),
+  );
+  assert.equal(
+    report.findings.some((f) => f.category === "skill-overlap" && f.subject.includes("billing")),
+    false,
+    "same-source skills must never trigger skill-overlap",
+  );
+
+  // CLI output includes skills catalog budget line
+  const cli = spawnSync(process.execPath, [DOCTOR_BIN, "--home", home, "--workspace", ws], {
+    encoding: "utf8",
+    timeout: 15000,
+  });
+  assert.match(cli.stdout, /skills catalog budget:\s+~\d+\/20000 shared customization tokens/);
+});
+
+test("doctor emits skills-budget warn (>8k tokens) and error (>20k tokens)", () => {
+  const root = freshDir();
+  const home = join(root, "home");
+  const ws = join(root, "ws");
+  mkdirSync(ws, { recursive: true });
+
+  const longDesc = "Detailed trigger description for budget testing. Use when testing. " + "a".repeat(3200);
+  for (let i = 1; i <= 11; i++) {
+    wf(
+      join(home, ".agents", "skills", `heavy-skill-${i}`, "SKILL.md"),
+      `---\nname: heavy-skill-${i}\ndescription: ${longDesc}\n---\nBody\n`,
+    );
+  }
+  const warnReport = runDoctor({ homeDir: home, workspaceDir: ws });
+  const warnFinding = warnReport.findings.find((f) => f.category === "skills-budget");
+  assert.ok(warnFinding && warnFinding.severity === "warn", JSON.stringify(warnFinding));
+  assert.match(warnFinding.message, /global:~\/\.agents\/skills/);
+
+  for (let i = 12; i <= 26; i++) {
+    wf(
+      join(home, ".agents", "skills", `heavy-skill-${i}`, "SKILL.md"),
+      `---\nname: heavy-skill-${i}\ndescription: ${longDesc}\n---\nBody\n`,
+    );
+  }
+  const errReport = runDoctor({ homeDir: home, workspaceDir: ws });
+  const errFinding = errReport.findings.find((f) => f.category === "skills-budget");
+  assert.ok(errFinding && errFinding.severity === "error", JSON.stringify(errFinding));
+  assert.equal(errReport.pass, false);
+});
+
+test("doctor strips negative-trigger tails in skill-overlap, avoids exact-name double-report, and expands rule includes", () => {
+  const root = freshDir();
+  const home = join(root, "home");
+  const ws = join(root, "ws");
+  mkdirSync(join(ws, ".git"), { recursive: true });
+
+  // Negative-trigger tail quoting another skill's phrase must NOT trigger skill-overlap
+  createCleanPlugin(join(home, ".gemini", "config", "plugins", "p-pos"), "p-pos");
+  wf(
+    join(home, ".gemini", "config", "plugins", "p-pos", "skills", "deploy-helper", "SKILL.md"),
+    '---\nname: deploy-helper\ndescription: Deploy services. Use when user says "deploy staging".\n---\nBody\n',
+  );
+  wf(
+    join(home, ".agents", "skills", "lint-helper", "SKILL.md"),
+    '---\nname: lint-helper\ndescription: Lint code. Use when linting. Don\'t use for "deploy staging" or not for "release prod".\n---\nBody\n',
+  );
+
+  // Exact same-name global collision sharing a quoted phrase must emit collision ONLY (not phrase overlap)
+  for (const dir of [
+    join(home, ".gemini", "config", "plugins", "p-pos", "skills", "same-slug"),
+    join(home, ".agents", "skills", "same-slug"),
+  ]) {
+    wf(
+      join(dir, "SKILL.md"),
+      '---\nname: same-slug\ndescription: Shared. Use when user says "exact duplicate phrase".\n---\nBody\n',
+    );
+  }
+
+  // Standalone workspace AGENTS.md expanding @[big](shared/big.md) > 24KB must trigger truncation & alwaysOnRules budget
+  wf(join(ws, "shared", "big.md"), "r".repeat(25000));
+  wf(join(ws, "AGENTS.md"), "# Workspace rules\n@[big](shared/big.md)\n");
+
+  const report = runDoctor({ homeDir: home, workspaceDir: ws });
+  assert.equal(
+    report.findings.some((f) => f.category === "skill-overlap" && f.subject.includes("deploy staging")),
+    false,
+    `negative-trigger tail should not trigger overlap: ${JSON.stringify(report.findings)}`,
+  );
+  assert.equal(
+    report.findings.some((f) => f.category === "skill-overlap" && f.subject.includes("exact duplicate phrase")),
+    false,
+    `exact same-name collision should not double-report as phrase overlap: ${JSON.stringify(report.findings)}`,
+  );
+  assert.ok(
+    report.findings.some((f) => f.category === "collision" && f.subject === "skill:same-slug"),
+    JSON.stringify(report.findings),
+  );
+  assert.ok(
+    report.findings.some((f) => f.category === "truncation" && f.subject === join(ws, "AGENTS.md")),
+    `expected truncation error on expanded standalone AGENTS.md: ${JSON.stringify(report.findings)}`,
+  );
+  assert.ok(
+    report.alwaysOnRules.totalBytes >= 25000,
+    `expected expanded bytes in alwaysOnRules, got ${report.alwaysOnRules.totalBytes}`,
+  );
+});

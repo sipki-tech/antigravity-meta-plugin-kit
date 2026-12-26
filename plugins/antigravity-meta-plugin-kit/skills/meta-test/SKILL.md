@@ -46,7 +46,7 @@ prove pure logic, stdin/stdout wire contracts, structural compliance with
 4. **Structural validation gate:** integrate `agy plugin validate --strict
    --json <payload>` (skipping cleanly when `agy --version` is unavailable in
    CI) and assert `status === 0`, `findings.length === 0`, and exact
-   `components.{skills,agents,rules,hooks,mcpServers,sidecars}` counts.
+   `components.{skills,agents,rules,hooks,mcpServers,sidecars,themes}` counts.
 5. **Run all local verification gates:**
    ```bash
    npm test

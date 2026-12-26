@@ -140,8 +140,29 @@ export const ALLOWED_SIDECAR_KEYS = new Set([
 ]);
 export const VALID_RESTART_POLICIES = new Set(["always", "on-failure", "never"]);
 
-export const VALID_AUTH_TYPES = new Set(["oauth2", "api_key", "bearer", "basic"]);
-export const VALID_AUTH_DELIVERIES = new Set(["env", "header", "file"]);
+export const VALID_AUTH_TYPES = new Set(["oauth2", "api_key"]);
+export const PRIVILEGED_AUTH_TYPES = new Set(["ssoproxy"]);
+export const VALID_AUTH_DELIVERIES = new Set(["", "env"]);
+export const VALID_BINARY_PLATFORMS = new Set([
+  "darwin_arm64",
+  "darwin_amd64",
+  "linux_amd64",
+  "linux_arm64",
+  "windows_amd64",
+  "windows_arm64",
+]);
+export const ALLOWED_CONTEXT_PROVIDER_KEYS = new Set([
+  "trigger",
+  "label",
+  "description",
+  "iconUri",
+  "command",
+  "persistent",
+  "debounceMs",
+  "options",
+  "uriPatterns",
+  "disabled",
+]);
 
 export const SECRET_KEY_RE = /(?:API_KEY|SECRET|TOKEN|PASSWORD|PRIVATE_KEY)$/i;
 

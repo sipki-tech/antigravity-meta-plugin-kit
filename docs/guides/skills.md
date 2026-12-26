@@ -22,8 +22,10 @@ skills/
 ```
 
 Antigravity also supports extra skill paths via `plugin.json`'s `skills` field
-or a root `skills.json` registry (`{"entries": [{"path": "..."}]}`). The `name`
-in frontmatter must exactly match the directory name (kebab-case).
+or a root `skills.json` registry (`{"entries": [{"path": "..."}]}`), and global
+skill symlinks under `~/.agents/skills/` and `~/.gemini/config/skills/`
+(`agy 1.6.1+`). The `name` in frontmatter must exactly match the directory name
+(kebab-case).
 
 ## Frontmatter and multiline YAML
 
@@ -83,9 +85,19 @@ slash-only skills).
 
 ## The 24,000-byte body cap and progressive disclosure
 
-Antigravity enforces a **24,000-byte limit on the `SKILL.md` body** (excluding
-frontmatter). Anything larger warns in `agy plugin validate --strict` and is
-**silently truncated** at runtime.
+Antigravity enforces two complementary budgets on skills:
+
+- **24,000-byte per-skill body cap** (excluding frontmatter): anything larger
+  warns in `agy plugin validate --strict` and is **silently truncated** at
+  runtime.
+- **Shared 20,000-token customization catalog budget (`evictionPriority`,
+  `agy 1.6.4`):** every active model-invocable skill contributes one line
+  (`- <name> (<path>): <description>\n`) to the `<skills>` catalog (slash-only
+  `disable-model-invocation: true` skills contribute `0` tokens). When total
+  customizations exceed 20,000 tokens, Antigravity evicts skill, workflow, and
+  subagent summaries *before* MCP tools within the same scope (global before
+  workspace). Run `meta-kit doctor` to audit your `<skills>` token share,
+  slash-only visibility ratios, and cross-source trigger overlaps.
 
 Keep `SKILL.md` focused (~50–200 lines) and use progressive disclosure:
 

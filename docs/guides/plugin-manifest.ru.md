@@ -87,7 +87,7 @@ node scripts/create.mjs my-plugin --manifest-layout dot-antigravity
 | `license`, `keywords`, `category` | SPDX-строка, `string[]`, непустая строка категории. |
 | `disabled` | Boolean (`true` — плагин ставится выключенным до явного включения). |
 | `skills` | Опциональный путь или `string[]` дополнительных директорий скиллов. |
-| `extensions` | Опционально `extensions["com.google.antigravity"].contextProviders`. |
+| `extensions` | Опциональная карта reverse-DNS (допускаются сторонние пространства имён). Внутри `extensions["com.google.antigravity"]` распознаётся только `contextProviders`, и **`contextProviders` загружается ТОЛЬКО из корневого `plugin.json`** (в `.antigravity-plugin/plugin.json` или `.gemini-plugin/plugin.json` игнорируется с warning на `--strict`). Каждый провайдер задаёт `label` (обязательно), `trigger` (`/^[a-z0-9_-]+$/`, уникально), непустой `command` (только `${PLUGIN_ROOT}` и `${PLUGIN_DATA}`; запускается без shell), опциональные `description`, `iconUri` (те же правила, что для `logo`), `persistent`, `debounceMs` (`>= 0`), `options` (только `"multi-word"`), `uriPatterns` (строки regex) и `disabled`. |
 
 ## Мёртвые ключи, роняющие `--strict`
 
@@ -123,6 +123,7 @@ Antigravity загружает кастомизации по строгому п
   `plugins.<dir>.enabled` — именно по **имени папки установки** (не по `name` из
   `plugin.json`) и всегда перебивает `"disabled": true`.
 - Глубокие ссылки в UI используют схему `customization://<dir>`.
+- С `agy 1.6.1+` / `1.6.2` глобальные симлинки скиллов разрешаются чисто, тогда как симлинки плагинов воркспейса остаются ограничены корнем плагина даже когда воркспейс открыт по пути с симлинком.
 
 ## Сайдкары (`sidecars/`)
 

@@ -46,7 +46,7 @@ Antigravity быстро развивается: только с июля по �
 Вместо ручных проверок запускайте исполняемый радар дрейфа из кита:
 
 ```bash
-# Быстро (~2с, без вызовов LLM): проверяет 12 контрактов валидатора в /tmp
+# Быстро (~2с, без вызовов LLM): проверяет 13 контрактов валидатора в /tmp
 node plugins/antigravity-meta-plugin-kit/scripts/meta-kit.mjs probe --fast
 
 # Машиночитаемый JSON
@@ -78,7 +78,8 @@ node plugins/antigravity-meta-plugin-kit/scripts/meta-kit.mjs probe --live
    или `PromptHook`.
 5. Проверьте, не изменилось ли какое-то известное ограничение рантайма
    (например, заработал ли `PromptHook` или начал ли `agy plugin validate`
-   валидировать `auth.json`).
+   проверять `remote_auth.json`, `binaries.json` и `policy.json` наряду с
+   `auth.json` и `alternative_auth.json`).
 
 ## Обновление `docs/internals.md` и `lint.mjs`
 

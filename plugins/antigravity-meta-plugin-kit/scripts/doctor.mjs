@@ -53,6 +53,10 @@ function main() {
     `always_on rules budget: ~${report.alwaysOnRules.estimatedTokens}/${report.alwaysOnRules.budgetTokens} tokens ` +
       `(${report.alwaysOnRules.totalBytes} B across ${report.alwaysOnRules.count} file(s))`,
   );
+  console.log(
+    `skills catalog budget:  ~${report.skillsCatalog.estimatedTokens}/${report.skillsCatalog.customizationBudgetTokens} shared customization tokens ` +
+      `(${report.skillsCatalog.totalBytes} B across ${report.skillsCatalog.activeCount} model-invocable skill(s); ${report.skillsCatalog.slashOnlyCount} slash-only hidden)`,
+  );
 
   for (const p of report.plugins) {
     const state = p.enabled ? "enabled " : `disabled (${p.enabledSource})`;

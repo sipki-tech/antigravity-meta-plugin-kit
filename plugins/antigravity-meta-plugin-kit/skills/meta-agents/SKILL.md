@@ -50,7 +50,9 @@ tools, and never silently drop or crash at spawn time.
    - **`model` — strictly 4 abstract tiers (or omit = `inherit`):**
      `inherit`, `flash_lite`, `flash`, `pro`. Any concrete model ID
      (`gemini-3.1-pro`, `gemini-4-neon-high`, `auto`) is a **hard error** that
-     skips the agent!
+     skips the agent (even though `agy 1.6.2+` allows interactive subagents on
+     personal Google Accounts to run on picker-enabled Gemini models at
+     runtime, static `agents/*.md` frontmatter remains strictly tier-only)!
      - **Verified live tier resolution (`agy 1.6.0`, Dec 2026):**
        - `inherit` -> exact parent model (**keeps Neon / Carbon / Argon / Claude**)
        - `pro` -> `gemini-helium-tiered-xhigh` (`gemini-4-hydrogen-tiered-xhigh` on `1.5.17`)
@@ -65,8 +67,11 @@ tools, and never silently drop or crash at spawn time.
        `define_subagent`, `manage_subagents`, `send_message`, `ask_question`,
        `update_steps`, `schedule`, `run_workflow`, `swarm`, `call_mcp_tool`,
        `list_resources`, `read_resource`, `generate_image`.
-     - **Non-interactive default (`1.6.0+`):** subagents omit interactive tools
-       (`ask_question`, `update_steps`) unless explicitly listed in `tools:`.
+     - **Non-interactive default (`1.6.0+`) & nesting depth (`1.6.4+`):**
+       subagents omit interactive tools (`ask_question`, `update_steps`) unless
+       explicitly listed in `tools:`. Default maximum local subagent nesting
+       depth is **`5`** (down from `10` in `1.6.4`; `--remote-agent` keeps
+       existing limits) — design flat fan-outs rather than deep recursive chains.
      - **Omitted `tools:`** grants a small read-only set (`read_file`,
        `search_web`, `schedule`, `generate_image`, `send_message`,
        `manage_task` + inherited MCP) — no write or shell tools.

@@ -90,16 +90,22 @@ Two sharp traps affect `trigger: glob`:
 
 ## Size limits and token budgets
 
-Antigravity enforces two hard budgets on rules:
+Antigravity enforces three distinct size/token caps on rules and customizations:
 
-- **24,000 bytes per rule file** (measured *after* expanding `@[label](path)`
-  file includes; since `agy 1.5.32`, workspace rule files block parent-directory
+- **24,000 bytes per rule file** (measured *after* expanding local
+  `@[label](path)` file includes — checked offline by `meta-kit lint --strict`
+  at the 20 KB warn and 24 KB error thresholds with cycle and containment
+  guards; since `agy 1.5.32`, workspace rule files block parent-directory
   traversal, absolute/home paths, and escaping symlinks in includes). Larger
   files warn and truncate.
-- **20,000-token `defaultRulesBudget`** across all always-on rules loaded in a
-  session. When the total exceeds the budget, rules are silently demoted to file
-  path pointers instead of full inline text (since `agy 1.5.30`, built-in skills
-  no longer count against the 20,000-token user customization budget).
+- **Dedicated 20,000-token `defaultRulesBudget`** across active always-on and
+  global rules (builtin plugin rules are exempt). When the total exceeds the
+  budget, rules are silently demoted to file path pointers instead of full
+  inline text.
+- **Separate 20,000-token shared customization summary budget** across skills,
+  workflows, subagents, and MCP tools (since `agy 1.5.30`, built-in skills are
+  exempt; since `agy 1.6.4`, `evictionPriority` evicts skill, workflow, and
+  subagent summaries before MCP tools within the same scope).
 
 Keep always-on rules lean — under **~100–150 lines**. Move detailed reference
 tables, checklists, and walkthroughs into [Skills](skills.md) (`skills/<name>/SKILL.md`)

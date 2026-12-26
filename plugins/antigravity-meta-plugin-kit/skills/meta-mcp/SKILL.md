@@ -23,11 +23,16 @@ MCP overhead isn't justified).
      remote APIs, or interactive **MCP Apps** UI panels.
    - Consider a **bundled CLI (`scripts/cli.mjs` + executable `$ANTIGRAVITY_APP_DATA_DIR/bin/<cli>` shim) + `auth.json` + skill**
      (the pattern used by Google's own Workspace plugins, alongside optional
-     `binaries.json`, `policy.json`, and `remote_auth.json` — scaffold directly
-     with `meta-kit.mjs create <name> --minimal --with-cli`) when wrapping a
-     simple REST API. Note that `agy plugin validate --strict` skips
-     `auth.json` validation, so run `lint.mjs --strict` to verify `auth.json`
-     provider schemas and catch literal secrets.
+     `alternative_auth.json`, `remote_auth.json`, `binaries.json`, and
+     `policy.json` — scaffold directly with
+     `meta-kit.mjs create <name> --minimal --with-cli`) when wrapping a simple
+     REST API. On `agy 1.6.4`, `agy plugin validate --strict` enforces strict
+     unknown-field rules on `auth.json` and `alternative_auth.json` (`type`
+     `oauth2`/`api_key` + privileged `ssoproxy`, `delivery` `""`/`env`,
+     `"optional": true` on `api_key` only, `basicAuthUsers`, `identity` inside
+     `domains`), while `remote_auth.json`, `binaries.json`, `policy.json`,
+     bare-host `domains`, safe `clis`, and literal `env` secrets remain blind
+     spots — run `lint.mjs --strict` to catch all of them offline.
 2. **Author `<plugin>/mcp_config.json`** (JSONC comments/trailing commas are
    allowed; plugin servers auto-namespace as `<plugin>_<server>` and tool names
    start with `mcp_<plugin>_<server>_` — keep that prefix `<= 32` chars to avoid

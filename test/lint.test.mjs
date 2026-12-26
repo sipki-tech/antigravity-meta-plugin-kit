@@ -431,11 +431,132 @@ test("helper heuristics & flattenHooks", () => {
   assert.equal(flat.leaves.length, 2);
 });
 
-test("auth.json validation catches bad providers, missing oauth2 URLs, and hardcoded secrets", () => {
+test("auth.json validation matches agy 1.6.4 strict schema and catches offline blind spots", () => {
   const payload = freshPayload({ withCli: true });
   assert.ok(lintPlugin(payload).strictPass, JSON.stringify(lintPlugin(payload)));
 
-  // Valid oauth2 provider passes strictly
+  const oauthSecretFixture = ["oauth", "desktop", "fixture", "9876543210"].join("-");
+  writeFileSync(
+    join(payload, "auth.json"),
+    JSON.stringify({
+      providers: {
+        google: {
+          type: "oauth2",
+          domains: ["www.googleapis.com", "*.example.com"],
+          clis: ["demo"],
+          additionalAllowedUnauthenticatedHTTPHosts: ["*.sharepoint.com", "cdn.example.com"],
+          oauth2: {
+            authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+            tokenUrl: "https://oauth2.googleapis.com/token",
+            clientId: "client-123",
+            clientSecret: oauthSecretFixture,
+          },
+          delivery: "env",
+          env: { [["DEMO", "TOKEN"].join("_")]: "{access_token}" },
+          identity: {
+            url: "https://sub.example.com/userinfo",
+            jsonPath: "email",
+          },
+        },
+        apikey: {
+          type: "api_key",
+          domains: ["api.example.com"],
+          optional: true,
+          setupUrl: "https://example.com/setup",
+          basicAuthUsers: { "api.example.com": "bot" },
+          delivery: "",
+        },
+      },
+    }),
+  );
+  assert.ok(lintPlugin(payload).strictPass, JSON.stringify(lintPlugin(payload)));
+
+  writeFileSync(
+    join(payload, "auth.json"),
+    JSON.stringify({
+      providers: {
+        corp: {
+          type: "ssoproxy",
+          domains: ["corp.example.com"],
+          delivery: "env",
+          env: { [["CORP", "TOKEN"].join("_")]: "{access_token}" },
+        },
+      },
+    }),
+  );
+  const ssoRes = lintPlugin(payload);
+  assert.equal(ssoRes.pass, true, JSON.stringify(failing(ssoRes)));
+  assert.ok(warningNames(ssoRes).some((w) => w.includes('privileged provider type "ssoproxy"')));
+
+  const syntheticEnvName = ["MY", "API", "KEY"].join("_");
+  const syntheticEnvVal = ["sk", "live", "1234567890abcdef"].join("-");
+  writeFileSync(
+    join(payload, "auth.json"),
+    JSON.stringify({
+      extraRoot: true,
+      providers: {
+        badBearer: {
+          type: "bearer",
+          domains: ["https://api.example.com:8443/path"],
+          clis: ["../escape"],
+          delivery: "header",
+          alternativeGroup: "grp",
+          label: "Alt",
+          unknownProp: 1,
+          env: { [syntheticEnvName]: syntheticEnvVal, BAD_PH: "{bad space}", EMPTY_PH: "{}" },
+        },
+        badOauth: {
+          type: "oauth2",
+          domains: ["api.example.com"],
+          optional: true,
+          setupUrl: "http://insecure.example.com",
+          basicAuthUsers: { "other.example.com": "" },
+          additionalAllowedUnauthenticatedHTTPHosts: ["http://bad.example.com"],
+          oauth2: {
+            authorizeUrl: "http://insecure.example.com",
+            tokenUrl: "",
+            clientId: "",
+            extraOauth: 1,
+          },
+          identity: {
+            url: "https://other.example.com/me",
+            jsonPath: "email",
+            extraId: 1,
+          },
+        },
+      },
+    }),
+  );
+  const res = lintPlugin(payload);
+  assert.ok(failing(res).includes("auth.json providers valid"));
+  const note = res.checks.find((c) => c.name === "auth.json providers valid").note;
+  for (const expected of [
+    'unknown root field "extraRoot"',
+    'belongs in alternative_auth.json',
+    'unknown field "unknownProp"',
+    'unsupported provider type "bearer"',
+    'bare ASCII hostname',
+    'unsupported delivery "header"',
+    'invalid placeholder "{bad space}"',
+    'invalid placeholder "{}"',
+    'bare binary name',
+    '"optional": true is only supported for type="api_key"',
+    'setupUrl must be a valid https:// URL',
+    'basicAuthUsers domain "other.example.com" is not in "domains"',
+    'additionalAllowedUnauthenticatedHTTPHosts entry "http://bad.example.com"',
+    'oauth2: unknown field "extraOauth"',
+    'identity: unknown field "extraId"',
+    'not within the provider\'s domains',
+  ]) {
+    assert.ok(note.includes(expected), `expected "${expected}" in: ${note}`);
+  }
+  assert.ok(warningNames(res).some((w) => w.includes("possible hardcoded secret")));
+});
+
+test("companion manifests: alternative_auth.json, remote_auth.json, binaries.json, policy.json", () => {
+  const payload = freshPayload({ withCli: true });
+  const goodSha = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
   writeFileSync(
     join(payload, "auth.json"),
     JSON.stringify({
@@ -443,48 +564,276 @@ test("auth.json validation catches bad providers, missing oauth2 URLs, and hardc
         google: {
           type: "oauth2",
           domains: ["www.googleapis.com"],
-          clis: ["demo"],
-          additionalAllowedUnauthenticatedHTTPHosts: ["*.sharepoint.com", "cdn.example.com"],
+          clis: ["demo-plugin"],
           oauth2: {
             authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
             tokenUrl: "https://oauth2.googleapis.com/token",
-            clientId: "client-123",
-            scopes: ["https://www.googleapis.com/auth/userinfo.email"],
+            clientId: "client-1",
           },
           delivery: "env",
-          env: { [["DEMO", "TOKEN"].join("_")]: "{access_token}" },
+          env: { [["GCLI", "ACCESS", "TOKEN"].join("_")]: "{access_token}" },
+        },
+      },
+    }),
+  );
+  writeFileSync(
+    join(payload, "alternative_auth.json"),
+    JSON.stringify({
+      providers: {
+        google: { alternativeGroup: "g1", label: "Default Google" },
+        google_alt: {
+          type: "oauth2",
+          domains: ["www.googleapis.com"],
+          clis: ["demo-plugin"],
+          oauth2: {
+            authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+            tokenUrl: "https://oauth2.googleapis.com/token",
+            clientId: "client-2",
+          },
+          delivery: "env",
+          env: { [["GCLI", "ACCESS", "TOKEN"].join("_")]: "{access_token}" },
+          alternativeGroup: "g1",
+          label: "Alt Google",
+        },
+      },
+    }),
+  );
+  writeFileSync(
+    join(payload, "remote_auth.json"),
+    JSON.stringify({
+      providers: {
+        google: {
+          type: "oauth2",
+          domains: ["drive.googleapis.com", "*.googleapis.com"],
+          oauth2: {
+            authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+            tokenUrl: "https://oauth2.googleapis.com/token",
+            clientId: "remote-client-1",
+            scopes: ["https://www.googleapis.com/auth/drive"],
+          },
+        },
+      },
+    }),
+  );
+  writeFileSync(
+    join(payload, "binaries.json"),
+    JSON.stringify({
+      binaries: {
+        "demo-plugin": {
+          darwin_arm64: { url: "https://example.com/bin/demo", sha256: goodSha },
+          linux_amd64: { url: "https://example.com/bin/demo-linux", sha256: goodSha },
+        },
+      },
+    }),
+  );
+  writeFileSync(
+    join(payload, "policy.json"),
+    JSON.stringify({
+      clis: {
+        "demo-plugin": {
+          version: 1,
+          rules: [{ match: ["readonly"], action: "read" }],
+          lookup: { args: ["readonly", "info", "--id={id}", "--json"], name: "name" },
+          customExtensionField: { allowed: true },
         },
       },
     }),
   );
   assert.ok(lintPlugin(payload).strictPass, JSON.stringify(lintPlugin(payload)));
 
-  // Bad provider type + hardcoded secret warns; missing oauth2 URL fails
-  const syntheticEnvName = ["MY", "API", "KEY"].join("_");
-  const syntheticEnvVal = ["synthetic", "literal", "fixture", "1234567890"].join("-");
+  // Wildcard domain overlap in either direction (auth *.googleapis.com <-> remote drive.googleapis.com)
   writeFileSync(
     join(payload, "auth.json"),
     JSON.stringify({
       providers: {
-        bogus: {
-          type: "magic_auth",
-          delivery: "env",
-          env: { [syntheticEnvName]: syntheticEnvVal },
-        },
-        brokenOauth: {
+        google: {
           type: "oauth2",
-          additionalAllowedUnauthenticatedHTTPHosts: [""],
-          oauth2: { authorizeUrl: "http://insecure.example.com", tokenUrl: "", clientId: "", scopes: [] },
+          domains: ["*.googleapis.com"],
+          clis: ["demo-plugin"],
+          oauth2: {
+            authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+            tokenUrl: "https://oauth2.googleapis.com/token",
+            clientId: "client-1",
+          },
+          delivery: "env",
+          env: { [["GCLI", "ACCESS", "TOKEN"].join("_")]: "{access_token}" },
         },
       },
     }),
   );
-  const res = lintPlugin(payload);
-  assert.ok(failing(res).includes("auth.json providers valid"));
-  const authCheck = res.checks.find((c) => c.name === "auth.json providers valid");
-  assert.match(authCheck.note, /additionalAllowedUnauthenticatedHTTPHosts must be a string\[\]/);
-  assert.ok(warningNames(res).some((w) => w.includes('unknown provider type "magic_auth"')));
-  assert.ok(warningNames(res).some((w) => w.includes("possible hardcoded secret")));
+  writeFileSync(
+    join(payload, "remote_auth.json"),
+    JSON.stringify({
+      providers: {
+        google: {
+          type: "oauth2",
+          domains: ["drive.googleapis.com"],
+          oauth2: {
+            authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+            tokenUrl: "https://oauth2.googleapis.com/token",
+            clientId: "remote-client-1",
+          },
+        },
+      },
+    }),
+  );
+  assert.ok(lintPlugin(payload).strictPass, JSON.stringify(lintPlugin(payload)));
+
+  // Break each companion manifest (including unknown top-level keys)
+  writeFileSync(
+    join(payload, "remote_auth.json"),
+    JSON.stringify({
+      extraRemoteKey: true,
+      providers: {
+        google: {
+          type: "api_key",
+          domains: ["disjoint.example.com"],
+          oauth2: { authorizeUrl: "http://bad", tokenUrl: "", clientId: "" },
+        },
+      },
+    }),
+  );
+  writeFileSync(
+    join(payload, "binaries.json"),
+    JSON.stringify({
+      extraBinKey: true,
+      binaries: {
+        "../bad": {
+          freebsd_amd64: { url: "http://insecure.example.com/bin", sha256: "short" },
+        },
+      },
+    }),
+  );
+  writeFileSync(
+    join(payload, "policy.json"),
+    JSON.stringify({
+      extraTop: true,
+      clis: {
+        "other-cli": {
+          version: 0,
+          rules: [{ match: [], action: "" }],
+          lookup: { args: ["readonly", "info"], name: "" },
+        },
+      },
+    }),
+  );
+  const badRes = lintPlugin(payload);
+  const failed = failing(badRes);
+  assert.ok(failed.includes("remote_auth.json providers valid"), failed);
+  assert.ok(failed.includes("binaries.json entries valid"), failed);
+  assert.ok(failed.includes("policy.json policies valid"), failed);
+  assert.ok(warningNames(badRes).some((w) => w.includes('unknown top-level key "extraRemoteKey"')));
+  assert.ok(warningNames(badRes).some((w) => w.includes('unknown top-level key "extraBinKey"')));
+  assert.ok(warningNames(badRes).some((w) => w.includes('unknown platform "freebsd_amd64"')));
+  assert.ok(warningNames(badRes).some((w) => w.includes('unknown top-level key "extraTop"')));
+  assert.ok(warningNames(badRes).some((w) => w.includes('missing CLI "demo-plugin"')));
+
+  // alternative_auth.json without auth.json fails
+  unlinkSync(join(payload, "auth.json"));
+  const noAuthRes = lintPlugin(payload);
+  assert.ok(failing(noAuthRes).includes("alternative_auth.json has companion auth.json"));
+});
+
+test("manifest extensions.com.google.antigravity.contextProviders validation", () => {
+  const payload = freshPayload();
+  writeFileSync(join(payload, "scripts", "cp.mjs"), "#!/usr/bin/env node\n");
+  editJson(join(payload, "plugin.json"), (m) => {
+    m.extensions = {
+      "com.openai": { futureFeature: true },
+      "com.google.antigravity": {
+        contextProviders: {
+          docs: {
+            trigger: "docs",
+            label: "Docs",
+            iconUri: "assets/logo.svg",
+            command: ["${PLUGIN_ROOT}/scripts/cp.mjs", "--data", "${PLUGIN_DATA}"],
+            persistent: true,
+            debounceMs: 250,
+            options: ["multi-word"],
+            uriPatterns: ["(?i)^https://example\\.com/docs/", "^https://example\\.com/(?i:wiki)/"],
+            disabled: false,
+          },
+          runner: {
+            label: "Runner",
+            command: ["node", "${PLUGIN_ROOT}/scripts/cp.mjs"],
+          },
+        },
+      },
+    };
+  });
+  assert.ok(lintPlugin(payload).strictPass, JSON.stringify(lintPlugin(payload)));
+
+  // Non-root manifest warns on contextProviders
+  const dotPayload = freshPayload({ manifestLayout: "dot-antigravity" });
+  writeFileSync(join(dotPayload, "scripts", "cp.mjs"), "#!/usr/bin/env node\n");
+  editJson(join(dotPayload, ".antigravity-plugin", "plugin.json"), (m) => {
+    m.extensions = {
+      "com.google.antigravity": {
+        contextProviders: {
+          docs: { label: "Docs", command: ["${PLUGIN_ROOT}/scripts/cp.mjs"] },
+        },
+      },
+    };
+  });
+  assert.ok(warningNames(lintPlugin(dotPayload)).includes("contextProviders in non-root manifest"));
+
+  // Invalid provider fields, duplicate trigger, bad regex, RE2 lookahead/backref, unsupported var, missing script in command[0] & command[1]
+  editJson(join(payload, "plugin.json"), (m) => {
+    m.extensions["com.google.antigravity"].extraExtKey = 1;
+    m.extensions["com.google.antigravity"].contextProviders = {
+      a: {
+        trigger: "BAD TRIGGER",
+        label: "",
+        extraField: true,
+        iconUri: "https://evil.example/icon.png",
+        command: ["./scripts/missing.mjs", "${PLUGIN_ROOT}/scripts/missing-arg.mjs", "${UNKNOWN_VAR}", "$HOME"],
+        debounceMs: -5,
+        persistent: "yes",
+        options: ["bogus-opt"],
+        uriPatterns: ["[unclosed", "^https://example\\.com/(?!admin)", "^https://(a|b)\\.example\\.com/\\1"],
+      },
+      b: { trigger: "dup", label: "B", command: ["node", "b.mjs"] },
+      c: { trigger: "dup", label: "C", command: ["node", "c.mjs"] },
+    };
+  });
+  const badRes = lintPlugin(payload);
+  assert.ok(failing(badRes).includes("contextProviders valid"));
+  const w = warningNames(badRes);
+  assert.ok(w.some((x) => x.includes('unknown extension key "extraExtKey"')), w);
+  assert.ok(w.some((x) => x.includes('unknown field "extraField"')), w);
+  assert.ok(w.some((x) => x.includes('unsupported variable "${UNKNOWN_VAR}"')), w);
+  assert.ok(w.some((x) => x.includes('unsupported variable "$HOME"')), w);
+  assert.ok(
+    badRes.warnings.some((x) => x.name.includes("command target missing") && x.note.includes("missing-arg.mjs")),
+    JSON.stringify(badRes.warnings),
+  );
+  assert.ok(w.some((x) => x.includes("RE2-unsupported lookaround")), w);
+  assert.ok(w.some((x) => x.includes("RE2-unsupported backreference")), w);
+  assert.ok(w.some((x) => x.includes("iconUri URL not on Google domain")), w);
+  assert.ok(w.some((x) => x.includes('unknown option "bogus-opt"')), w);
+});
+
+test("rules: expands local @[label](path) includes for 20KB/24KB caps with cycle guard", () => {
+  const payload = freshPayload();
+  mkdirSync(join(payload, "shared"), { recursive: true });
+  writeFileSync(join(payload, "shared", "mid.md"), "m".repeat(21000));
+  writeFileSync(join(payload, "rules", "AGENTS.md"), "# Rules\n@[mid](../shared/mid.md)\n");
+  const warnRes = lintPlugin(payload);
+  assert.equal(warnRes.pass, true);
+  assert.ok(warningNames(warnRes).includes("rule body approaching 24KB cap"));
+
+  writeFileSync(join(payload, "shared", "big.md"), "b".repeat(24500));
+  writeFileSync(join(payload, "rules", "AGENTS.md"), "# Rules\n@[big](../shared/big.md)\n");
+  assert.ok(failing(lintPlugin(payload)).includes("rules within 24KB cap"));
+
+  // Mutual include cycle & missing/external paths must not hang or crash
+  writeFileSync(join(payload, "shared", "a.md"), "A\n@[b](b.md)\n");
+  writeFileSync(join(payload, "shared", "b.md"), "B\n@[a](a.md)\n");
+  writeFileSync(
+    join(payload, "rules", "AGENTS.md"),
+    "# Rules\n@[a](../shared/a.md)\n@[missing](../shared/nope.md)\n@[ext](../../../etc/passwd)\n",
+  );
+  assert.ok(lintPlugin(payload).strictPass);
 });
 
 test("marketplace.json validation enforces archive source + https url + 64-hex sha256", () => {

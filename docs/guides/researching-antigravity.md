@@ -47,7 +47,7 @@ Inspect these four local sources first whenever Antigravity updates:
 Instead of re-running probes by hand, run the kit's executable drift detector:
 
 ```bash
-# Fast (~2s, zero LLM calls): tests 12 validator contracts in /tmp
+# Fast (~2s, zero LLM calls): tests 13 validator contracts in /tmp
 node plugins/antigravity-meta-plugin-kit/scripts/meta-kit.mjs probe --fast
 
 # Machine-readable JSON output
@@ -79,7 +79,8 @@ Run this five-step checklist after upgrading `agy` or `Antigravity.app`:
    release notes.
 5. Check whether any previously confirmed runtime limitation changed (for
    example, if `PromptHook` gains runtime support or `agy plugin validate`
-   starts validating `auth.json`).
+   starts checking `remote_auth.json`, `binaries.json`, and `policy.json`
+   alongside `auth.json` and `alternative_auth.json`).
 
 ## Updating `docs/internals.md` and `lint.mjs`
 

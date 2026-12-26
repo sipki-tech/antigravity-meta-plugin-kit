@@ -4,6 +4,92 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/).
 
+## [0.9.0] — 2026-12-26
+
+Full offline **`agy 1.6.4`** contract coverage: strict `auth.json` parity plus
+Google Workspace companion-manifest linting (`alternative_auth.json`,
+`remote_auth.json`, `binaries.json`, `policy.json`), root-only
+`extensions["com.google.antigravity"].contextProviders` validation, rule
+`@[label](path)` include expansion, upgraded `doctor` skills catalog /
+visibility / cross-source overlap diagnostics, and 13 importable fast drift
+probes with unit test coverage.
+
+### Added
+
+- **Companion manifest linter (`scripts/lib/lint/companions.mjs`, `lint.mjs`):**
+  offline strict-JSON validation for `alternative_auth.json` (requires sibling
+  `auth.json`, allows `alternativeGroup` + `label`, warns on redundant fields
+  for providers already declared in `auth.json`), `remote_auth.json` (OAuth2
+  URLs, `clientId`, bare-host `domains`, and shared-domain cross-check with
+  `auth.json`), `binaries.json` (safe bare CLI names, `VALID_BINARY_PLATFORMS`,
+  `https://` URLs, 64-hex SHA-256), and `policy.json` (`clis.<cli>` positive
+  integer `version`, `rules[].{match,action}`, `lookup.{args,name}` with
+  `"{id}"`, and missing-CLI cross-check against `auth.json`). Verified with
+  zero findings on official Google Workspace plugins (`gdrive`, `gmail`,
+  `gcalendar`).
+- **`contextProviders` linter (`scripts/lib/lint/manifest.mjs`,
+  `constants.mjs`):** validates `manifest.extensions` (allowing third-party
+  namespaces) and `extensions["com.google.antigravity"].contextProviders` —
+  warns when declared outside root `plugin.json`, enforces `label`, unique
+  `trigger`, non-empty `command` (`${PLUGIN_ROOT}` / `${PLUGIN_DATA}` only;
+  containment, dot/`__pycache__`, and target existence checks for local
+  commands), `iconUri`, `debounceMs >= 0`, `persistent`, `disabled`, `options`
+  (`"multi-word"`), and compilable `uriPatterns` regexes.
+- **Rule `@[label](path)` include expansion (`scripts/lib/lint/rules.mjs`):**
+  expands local file includes relative to each rule file (with `resolveInside`
+  containment and cycle guards) before checking the 20 KB warning and 24 KB
+  truncation caps.
+- **`doctor` skills catalog, visibility & overlap diagnostics
+  (`scripts/lib/doctor.mjs`, `scripts/doctor.mjs`):**
+  - Exports `DEFAULT_CUSTOMIZATION_BUDGET_TOKENS` (`20000`) and
+    `WARN_SKILLS_CATALOG_TOKENS` (`8000`) and adds `skillsCatalog` metrics
+    (`totalCount`, `activeCount`, `slashOnlyCount`, `shadowedCount`,
+    `descriptionBytes`, `totalBytes`, `estimatedTokens`, `topConsumers`) plus a
+    `skills catalog budget:` CLI summary line.
+  - Emits `skills-budget` warnings (`>8,000` tokens) and errors (`>20,000`
+    tokens) naming the top 3 token-heavy sources.
+  - Emits `skills-visibility` warnings when a source hides `>=5` and `>=50%`
+    (or `>=10`) of its skills behind `disable-model-invocation: true`.
+  - Emits `skill-overlap` warnings across **different** sources sharing
+    normalized domain stems (stripping `claude`/`agy`/`antigravity`/`plugin`/`skill`
+    and normalizing `a11y` <-> `accessibility`) or identical quoted trigger
+    phrases (`>=6` chars).
+- **13th fast drift probe & probe unit tests (`scripts/probe.mjs`,
+  `test/probe.test.mjs`):** exported `agyValidate`, `runFastProbes`,
+  `detectLiveModel`, `runLiveProbes`, and `main` with symlink-safe direct-CLI
+  execution guard; added `context_providers_validate` probe and new
+  `test/probe.test.mjs` suite.
+
+### Changed
+
+- **Strict `agy 1.6.4` `auth.json` parity (`scripts/lib/lint/auth.mjs`,
+  `constants.mjs`):** matches `(*pluginValidator).checkAuth` — rejects unknown
+  fields at root/`provider`/`oauth2`/`identity` (including `alternativeGroup`
+  and `label` in `auth.json`), rejects `type: "bearer"`/`"basic"` and
+  `delivery: "header"`/`"file"`, warns on privileged `type: "ssoproxy"`, makes
+  `oauth2.scopes` and desktop `oauth2.clientSecret` optional without false
+  secret warnings, restricts `"optional": true` to `api_key`, validates
+  `basicAuthUsers`, `setupUrl`, `identity.url` domain containment, bare-host
+  `domains` and `additionalAllowedUnauthenticatedHTTPHosts`, safe `clis` names,
+  and valid `{identifier}` placeholders in `env`.
+- **Updated probe #9 (`scripts/probe.mjs`):** renamed to
+  `auth_json_validates_and_companion_blind_spot` to assert both native `agy
+  1.6.4` rejection of invalid `auth.json` and the remaining blind spots
+  (`remote_auth.json` and literal `api_key` `env` secrets).
+- **Docs, skills, rule & auditor (`docs/internals.md`, `README.md`,
+  `docs/guides/*`, `skills/meta-{mcp,agents,hooks,rules,skills}/SKILL.md`,
+  `rules/plugin-authoring.md`, `agents/meta-payload-auditor.md`):** calibrated
+  to `agy 1.5.17–1.6.4` (`auth.json` + companion manifests, `contextProviders`,
+  `evictionPriority`, local subagent nesting depth `5`, `1.6.2` picker Gemini
+  models vs tier-only `agents/*.md`, `1.6.1+` global skill symlinks).
+
+### Fixed
+
+- **3+-way skill collision tracking (`scripts/lib/doctor.mjs`):** workspace
+  skills now cleanly shadow all lower-priority duplicates (`shadowedByWorkspace`)
+  while 3+-way global collisions report all co-loaded sources accurately and
+  count every co-loaded copy toward the `<skills>` catalog budget.
+
 ## [0.8.0] — 2026-12-20
 
 Full offline `agy 1.5.25–1.6.1` contract coverage (64-char MCP prefix & charset
@@ -62,12 +148,6 @@ and `--with-cli` templates, and upgraded `doctor` / `probe` diagnostics.
   pairs in strict EN/RU lockstep (pinned `actions/setup-node` SHA, replaced
   retired `gemini-3.8-flash-low`, updated `9` common hook fields & `PostToolUse`
   `result`, removed hardcoded `v0.6.0`).
-
-### Backlog
-
-- Optional offline schema linter for Google Workspace companion manifests
-  (`binaries.json`, `policy.json`, `remote_auth.json`) once public schemas
-  stabilize.
 
 ## [0.7.1] — 2026-12-18
 

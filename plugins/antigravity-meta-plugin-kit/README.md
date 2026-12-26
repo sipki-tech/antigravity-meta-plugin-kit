@@ -12,7 +12,7 @@ shipping **Google Antigravity** plugins (`agy 1.5.17+`).
 | Command | What it does |
 |---|---|
 | `/meta-audit` | Runs `meta-kit lint --strict` + `agy plugin validate --strict --json`, collects the payload file tree, and delegates a deep semantic review to `meta-payload-auditor`. |
-| `/meta-doctor` | Runs read-only `meta-kit doctor` across `~/.gemini/config/` and `.agents/` to spot collisions, runtime traps, and hard 24 KB / 20k rule caps. |
+| `/meta-doctor` | Runs read-only `meta-kit doctor` across `~/.gemini/config/` and `.agents/` to spot collisions, runtime traps, 24 KB / 20k rule & `<skills>` catalog budgets, visibility ratios, and cross-source skill overlaps. |
 | `/meta-scout` | Runs `meta-kit probe --fast` (or `--live`) and delegates post-update drift checks to `meta-trap-scout`. |
 
 ## Expert skills (8) & isolated subagents (3)

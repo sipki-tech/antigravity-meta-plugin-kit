@@ -14,10 +14,12 @@ import { lintHooks } from "./lint/hooks.mjs";
 import { lintMcp } from "./lint/mcp.mjs";
 import { lintLegacyDirs, lintSidecars } from "./lint/sidecars.mjs";
 import { lintAuth } from "./lint/auth.mjs";
+import { lintCompanions } from "./lint/companions.mjs";
 import { lintThemes } from "./lint/themes.mjs";
 import { lintMarketplace } from "./lint/marketplace.mjs";
 
 export {
+  ALLOWED_CONTEXT_PROVIDER_KEYS,
   ALLOWED_LOGO_EXTS,
   ALLOWED_MANIFEST_KEYS,
   ALLOWED_SIDECAR_KEYS,
@@ -32,11 +34,13 @@ export {
   MCP_PREFIX_MAX_LEN,
   MCP_PREFIX_WARN_LEN,
   NATIVE_AGENT_TOOLS,
+  PRIVILEGED_AUTH_TYPES,
   RESERVED_AGENT_NAMES,
   SEMVER_RE,
   SHA256_RE,
   VALID_AUTH_DELIVERIES,
   VALID_AUTH_TYPES,
+  VALID_BINARY_PLATFORMS,
   VALID_EXEC_POLICIES,
   VALID_MODEL_TIERS,
   VALID_RESTART_POLICIES,
@@ -56,6 +60,7 @@ export {
 export { findManifest } from "./lint/manifest.mjs";
 export { flattenHooks } from "./lint/hooks.mjs";
 export { lintAuth } from "./lint/auth.mjs";
+export { lintCompanions } from "./lint/companions.mjs";
 export { lintThemes } from "./lint/themes.mjs";
 export { lintMarketplace } from "./lint/marketplace.mjs";
 
@@ -183,13 +188,15 @@ export function lintPlugin(pluginDir) {
   }
 
   const manifest = parsed.data;
-  lintManifest(dir, manifest, { ok, warn, info });
+  const isRootManifest = found.manifestDir === dir;
+  lintManifest(dir, manifest, { ok, warn, info, isRootManifest });
   lintSkills(dir, manifest, { ok, warn });
   lintRules(dir, { ok, warn });
   lintAgents(dir, { ok, warn });
   lintHooks(dir, { ok, warn, info });
   lintMcp(dir, manifest, { ok, warn });
   lintAuth(dir, { ok, warn });
+  lintCompanions(dir, { ok, warn });
   lintSidecars(dir, { ok, warn });
   lintThemes(dir, { ok, warn });
   lintLegacyDirs(dir, { warn });

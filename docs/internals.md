@@ -1,4 +1,4 @@
-# Antigravity plugin internals (`agy 1.5.17–1.6.0`)
+# Antigravity plugin internals (`agy 1.5.17–1.6.4`)
 
 The canonical knowledge registry of this kit: every loader contract, runtime
 trap, and empirical probe result that `create.mjs`, `lint.mjs`, `probe.mjs`,
@@ -9,10 +9,10 @@ and the meta skills encode.
 - `[OFFICIAL 2026-11]` / `[OFFICIAL 2026-12]` — directly from Google's built-in
   docs shipped inside `~/.gemini/antigravity-cli/builtin/`, the official
   `antigravity-cli` `CHANGELOG.md`, or verified via `agy plugin validate
-  --strict --json` (`1.5.17–1.6.0`).
+  --strict --json` (`1.5.17–1.6.4`).
 - `[OBSERVED 2026-11]` / `[OBSERVED 2026-12]` — empirically confirmed by binary
   inspection or live isolated `agy -p` probes on `agy 1.5.17` / `1.6.0` /
-  `Antigravity.app 2.35.1` / `Antigravity IDE.app 2.7.0`.
+  `1.6.4` / `Antigravity.app 2.35.1` / `Antigravity IDE.app 2.7.0`.
 - `[MEDIUM]` — partial sighting requiring a fresh probe before relying on it.
 
 When a future Antigravity update changes behavior, run
@@ -93,7 +93,17 @@ comments or trailing commas. Always commit strict JSON.
 - `license` (SPDX string), `keywords` (`string[]`), `category` (non-empty
   string), `disabled` (bool — ships turned off until user enables).
 - `skills` — string or `string[]` of extra skill paths relative to plugin root.
-- `extensions` — `extensions["com.google.antigravity"].contextProviders`.
+- `extensions` — arbitrary reverse-DNS namespaces are allowed; under
+  `extensions["com.google.antigravity"]`, only `contextProviders` is recognized
+  (`[OFFICIAL 2026-12]`, `agy 1.6.4`). **`contextProviders` loads ONLY from
+  root `plugin.json`** (placing it inside `.antigravity-plugin/plugin.json` or
+  `.gemini-plugin/plugin.json` warns under `--strict` and is ignored). Each
+  provider entry supports `trigger` (`/^[a-z0-9_-]+$/`, defaults to key, unique
+  within plugin), `label` (required), `description`, `iconUri` (same rules as
+  `logo`), `command` (non-empty `string[]`; runs without a shell; only
+  `${PLUGIN_ROOT}` and `${PLUGIN_DATA}` expand), `persistent`, `debounceMs`
+  (integer `>= 0`), `options` (`"multi-word"` only), `uriPatterns` (regex
+  strings), and `disabled`.
 
 `[OFFICIAL 2026-11]` **Dead top-level keys (ignored & fail `--strict`):**
 `interface`, `rules`, `hooks`, `agents`, `commands`, `mcpServers`, `sidecars`,
@@ -136,11 +146,19 @@ comments or trailing commas. Always commit strict JSON.
 - `model: flash` -> **`gemini-4-hydrogen-tiered-high`**
 - `model: flash_lite` -> **`gemini-3.5-flash-lite`**
 
-`[OFFICIAL 2026-12]` **Non-interactive subagents by default (`agy 1.6.0`):**
-subagents, hidden `run_workflow` workers, and `/btw` side questions branched
-from subagents now run non-interactively by default, omitting interactive
-prompt tools such as `ask_question` and `update_steps` unless explicitly
-configured.
+`[OFFICIAL 2026-12]` **Non-interactive subagents, picker Gemini models, and
+nesting depth (`agy 1.6.0–1.6.4`):**
+- Subagents, hidden `run_workflow` workers, and `/btw` side questions branched
+  from subagents run non-interactively by default, omitting interactive prompt
+  tools such as `ask_question` and `update_steps` unless explicitly configured.
+- Since `agy 1.6.2`, subagents invoked from a Gemini parent on a personal
+  Google Account can run on any Gemini model enabled in the model picker at
+  runtime, **but static `agents/*.md` frontmatter `model:` remains strictly
+  tier-only** (`inherit`, `flash_lite`, `flash`, `pro` — concrete model IDs
+  still hard-error in `agy 1.6.4`).
+- Since `agy 1.6.4`, default maximum local subagent nesting depth dropped from
+  `10` to **`5`** (`invoke_subagent` calls from depth 5 fail with a
+  nesting-depth error; `--remote-agent` sessions keep their existing limits).
 
 ### Verified live `tools:` & `inheritMcp` traps (`[OBSERVED 2026-11]`, live probes)
 
@@ -174,10 +192,24 @@ configured.
   `disable-slash-command: true`, `metadata.{icon,logo}`.
 - **24,000-byte body cap** (frontmatter excluded): bodies above 24,000 bytes
   warn and are **truncated silently** at runtime.
-- `[OFFICIAL 2026-12]` **Versioned skill directories (`1.5.21+`) & budget
-  (`1.5.30+`):** `<package>/<version>/SKILL.md` loads only one version (`stable`
-  or highest SemVer); built-in skills no longer count against the 20,000-token
-  user customization budget.
+- `[OFFICIAL 2026-12]` **Versioned skill directories (`1.5.21+`), global skill
+  symlinks (`1.6.1+`), and shared 20k budget `evictionPriority` (`1.6.4`):**
+  - `<package>/<version>/SKILL.md` loads only one version (`stable` or highest
+    SemVer).
+  - Global skill symlinks under `~/.agents/skills/` and `~/.gemini/config/skills/`
+    are resolved cleanly (while workspace plugin symlinks stay confined when a
+    workspace is opened via a symlinked path since `1.6.2`).
+  - Built-in skills no longer count against the 20,000-token user customization
+    budget (`1.5.30+`). Each active model-invocable skill contributes
+    `- <name> (<path>): <description>\n` to the `<skills>` catalog (slash-only
+    `disable-model-invocation: true` skills contribute `0` tokens).
+  - Since `agy 1.6.4`, when customizations exceed the 20,000-token budget,
+    **`evictionPriority`** evicts skill, workflow, and subagent summaries
+    *before* MCP tools within the same scope (keeping global-before-workspace
+    precedence), and skips items too large for the remaining budget without
+    dropping smaller items that still fit. `meta-kit doctor` reports exact
+    `<skills>` catalog usage, slash-only visibility ratios, and cross-source
+    overlaps.
 - **`workflows/*.md` and `commands/` are NEVER LOADED in native plugins**
   (validator warns and fails `--strict`). Convert every slash command to a
   skill with `disable-model-invocation: true`. Dynamic workflows in `1.5.17`
@@ -204,12 +236,18 @@ configured.
   array hard-errors: `cannot unmarshal !!seq into string`). Antigravity splits
   on commas before `doublestar/v4` matching, so **`**/*.{ts,tsx}` breaks**
   (validator does not warn; `lint.mjs` warns — expand to `"**/*.ts, **/*.tsx"`).
-- **Size, include security & token limits:** **24,000 bytes** per file (after
-  `@[label](path)` includes; since `1.5.32`, workspace rule includes block
-  parent traversal, absolute/home paths, and escaping symlinks) +
-  **20,000-token** aggregate `defaultRulesBudget` across always-on rules
-  (over-budget rules demote to path pointers; since `1.5.30`, built-in skills no
-  longer eat this budget). Keep always-on rules under ~100–150 lines.
+- **Size, include security & token limits:** **24,000 bytes** per file (measured
+  *after* expanding local `@[label](path)` includes — verified offline by
+  `scripts/lib/lint/rules.mjs` with `resolveInside` containment and cycle
+  guards; since `1.5.32`, workspace rule includes block parent traversal,
+  absolute/home paths, and escaping symlinks) + a dedicated **20,000-token**
+  `defaultRulesBudget` across always-on/global rules (builtin plugin rules are
+  exempt; over-budget rules demote to path pointers), distinct from the
+  separate **20,000-token** shared customization summary budget (skills,
+  workflows, subagents, and MCP tools, where built-in skills are exempt since
+  `1.5.30` and `agy 1.6.4` `evictionPriority` evicts skills/workflows/subagents
+  before MCP tools within the same scope). Keep always-on rules under ~100–150
+  lines.
 
 ## Lifecycle hooks (`hooks.json`)
 
@@ -250,7 +288,12 @@ configured.
   - `[OFFICIAL 2026-12]` Since `1.5.25`, execution errors in user/workspace
     `PreToolUse` hooks fail open natively (organization-required hooks remain
     fail-closed); since `1.5.30`, exit `0` with `{}` (omitting `decision`)
-    defaults to `"allow"` instead of denying.
+    defaults to `"allow"` instead of denying. Since `1.6.2`, permission prompts,
+    previews, and `agy acp` tool notifications show the rewritten tool call
+    produced by `overwrite` (previously they showed the original pre-hook call).
+    Since `1.6.2` / `1.6.4`, `/plugin` displays a hook review step requiring
+    explicit `y`/`Y` confirmation (not `Enter`) before installing or enabling a
+    plugin with hooks.
   - `overwrite` is **live** (shallow top-level arg merge; tool output prefixed
     with `A pre-tool hook changed the arguments of this tool call before it
     ran. Changed: <keys>.`).
@@ -316,20 +359,35 @@ configured.
   `ui://` HTML (`com.google.antigravity/ui` `aux_pane`, `global`, `file`).
   `agy` CLI renders no iframes and ignores `_meta.ui.visibility` — always
   return clean plain-text `content`.
-- **CLI + `auth.json` alternative** `[OBSERVED 2026-11]` / `[OFFICIAL 2026-12]`:
-  Google's own Workspace plugins (`gcalendar`, `gdocs`, `gdrive`, `gsheets`,
-  `gslides`) ship a self-contained CLI in `scripts/` (or `bin/` via a
-  self-registering `$ANTIGRAVITY_APP_DATA_DIR/bin/<cli>` shim matching
-  `auth.json`'s `"clis": ["<cli>"]`), optional `binaries.json` (per-platform
-  download URLs + SHA-256), `policy.json` (fine-grained command permission
-  rules), `remote_auth.json` (cloud `--remote-agent` OAuth2 subset), `auth.json`
-  (OAuth2 / API key: `providers.<id>.{type, domains, clis,
-  additionalAllowedUnauthenticatedHTTPHosts?, oauth2?, delivery, env,
-  identity?}`; `additionalAllowedUnauthenticatedHTTPHosts` added in `1.5.29`) +
-  a lean `SKILL.md` instead of an MCP server. **Validator blind spot:** `agy
-  plugin validate --strict` still skips `auth.json` validation on `1.6.1`
-  (malformed providers return `findings: []`) — `lint.mjs` validates
-  `auth.json` automatically.
+- **CLI + `auth.json` + companion manifests (`agy 1.6.4`)** `[OBSERVED 2026-11]`
+  / `[OFFICIAL 2026-12]`: Google's own Workspace plugins (`gcalendar`, `gdocs`,
+  `gdrive`, `gmail`, `gsheets`, `gslides`) ship a self-contained CLI in
+  `scripts/` (or `bin/` via a self-registering `$ANTIGRAVITY_APP_DATA_DIR/bin/<cli>`
+  shim matching `auth.json`'s `"clis": ["<cli>"]`), `auth.json`, optional
+  `alternative_auth.json`, `remote_auth.json` (cloud `--remote-agent` OAuth2
+  subset), `binaries.json` (per-platform download URLs + 64-hex SHA-256), and
+  `policy.json` (fine-grained command permission rules) + a lean `SKILL.md`
+  instead of an MCP server.
+  - **`agy 1.6.4` native `auth.json` & `alternative_auth.json` validation:**
+    `agy plugin validate` now decodes `auth.json` and `alternative_auth.json`
+    with `DisallowUnknownFields` (root allows only `providers`; `auth.json`
+    providers allow `type`, `domains`, `clis`, `oauth2`, `ssoproxy`, `delivery`,
+    `env`, `optional`, `basicAuthUsers`, `additionalAllowedUnauthenticatedHTTPHosts`,
+    `identity`, `setupUrl` — putting `alternativeGroup` or `label` in
+    `auth.json` errors because they belong in `alternative_auth.json`). Allowed
+    types are `oauth2` and `api_key` (plus privileged `ssoproxy` restricted to
+    built-in Google SSO plugins; `bearer`/`basic` fail); `delivery` allows only
+    omitted/`""` or `"env"` (`header`/`file` fail); `oauth2.scopes` and desktop
+    `oauth2.clientSecret` are optional; `"optional": true` is allowed only for
+    `api_key`; `basicAuthUsers` keys must match `domains`; `identity` requires
+    `url` (`https://` within `domains`, matching exact or `*.domain` wildcard)
+    and `jsonPath`.
+  - **Remaining offline blind spots on `agy 1.6.4`:** `agy plugin validate
+    --strict` still does **not** check `remote_auth.json`, `binaries.json`, or
+    `policy.json`, nor does it validate `auth.json` `domains` bare-host format,
+    `clis` safe binary names, `setupUrl` `https://`, hardcoded `env` secrets, or
+    malformed `{placeholder}` tokens. `scripts/lib/lint/auth.mjs` and
+    `scripts/lib/lint/companions.mjs` catch all of these offline.
 - **Themes (`themes/*.json`, `agy 1.6.0+`)** `[OFFICIAL 2026-12]`: flat 1-level
   scan of `themes/*.json` (max `32` themes, max `65,536` bytes per file, JSONC
   allowed; subdirectories and non-`.json` files warn). Allowed top-level keys:
@@ -391,5 +449,10 @@ configured.
 - `type: "prompt"` hooks work because `agy plugin validate --strict` accepts
   them -> **false** (unsupported at runtime: errors on `1.5.17` and silently
   fails open on `1.5.25+ / 1.6.0` without enforcing).
+- `agy plugin validate --strict` skips `auth.json` completely -> **superseded
+  in `agy 1.6.4`** (`agy 1.6.4` added strict `auth.json` and
+  `alternative_auth.json` validation, while `remote_auth.json`, `binaries.json`,
+  `policy.json`, and `auth.json` literal `env` secrets / bare-host `domains` /
+  `clis` checks remain blind spots covered by `meta-kit lint --strict`).
 - Remote MCP uses SSE (`serverUrl: .../sse`) -> **unsupported** (Streamable
   HTTP only).

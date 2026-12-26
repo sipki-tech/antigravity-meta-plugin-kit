@@ -19,7 +19,7 @@
 
 <p>
   <strong>Генерируйте, проверяйте, диагностируйте, тестируйте пробами и выпускайте плагины <a href="https://antigravity.google">Google Antigravity</a> без тихих runtime-ловушек.</strong><br />
-  Zero-dependency тулкит на Node.js, откалиброванный живыми пробами на <code>agy 1.5.17 – 1.6.0</code> — единый CLI, модульный офлайн CI-линтер, локальный <code>doctor</code>, fail-open SDK для хуков, 11 скиллов, 3 изолированных субагента и двуязычные гайды.
+  Zero-dependency тулкит на Node.js, откалиброванный живыми пробами на <code>agy 1.5.17 – 1.6.4</code> — единый CLI, модульный офлайн CI-линтер, локальный <code>doctor</code>, fail-open SDK для хуков, 11 скиллов, 3 изолированных субагента и двуязычные гайды.
 </p>
 
 <p>
@@ -143,8 +143,8 @@ my-plugin/
 |---|---|---|
 | `meta-kit create <name>` | Генерация готового 100/100 репозитория плагина | `--minimal`, `--with-agents`, `--with-sidecar`, `--with-cli`, `--manifest-layout`, `--dir`, `--dry-run` |
 | `meta-kit lint <target>` | Офлайн строгий линт плагинов **и** `marketplace.json` | `--strict`, `--json`, `--all` |
-| `meta-kit doctor` | Read-only аудит `~/.gemini/config/` и `.agents/` (коллизии, симлинки, ловушки, лимиты 24 КБ / 20k) | `--workspace <dir>`, `--home <dir>`, `--strict`, `--json` |
-| `meta-kit probe` | Проверка локального `agy` по 12 быстрым + 4 живым контрактам в `/tmp` | `--fast` (~2с), `--live`, `--model <id>`, `--json` |
+| `meta-kit doctor` | Read-only аудит `~/.gemini/config/` и `.agents/` (коллизии, симлинки, ловушки, лимит 24 КБ, бюджет 20k правил и каталога `<skills>`, видимость, кросс-источниковые пересечения) | `--workspace <dir>`, `--home <dir>`, `--strict`, `--json` |
+| `meta-kit probe` | Проверка локального `agy` по 13 быстрым + 4 живым контрактам в `/tmp` | `--fast` (~2с), `--live`, `--model <id>`, `--json` |
 | `meta-kit ship [target]` | Предрелизный гейт безопасности/гигиены, внешние сканеры (`HOL plugin-scanner`) и черновики PR в каталоги | `--strict`, `--scan`, `--catalogs`, `--draft-prs`, `--skip-agy`, `--json` |
 
 <details>
@@ -152,7 +152,7 @@ my-plugin/
 
 ```text
 $ meta-kit probe --fast
-agy version: 1.6.0 (builtin docs: present)
+agy version: 1.6.4 (builtin docs: present)
 CONFIRMED  baseline_clean_strict
 CONFIRMED  legacy_manifest_fields_warn
 CONFIRMED  agents_concrete_model_error_and_toml_ignored
@@ -161,8 +161,12 @@ CONFIRMED  workflows_never_loaded_warn
 CONFIRMED  hooks_session_start_and_prompt_blind_spot
 CONFIRMED  sidecar_validates
 CONFIRMED  marketplace_archive_sha256_contract
-CONFIRMED  auth_json_validator_blind_spot
-probe: 9/9 contracts confirmed
+CONFIRMED  auth_json_validates_and_companion_blind_spot
+CONFIRMED  mcp_tool_name_prefix_limits
+CONFIRMED  dot_and_pycache_marketplace_drop_warn
+CONFIRMED  themes_validate
+CONFIRMED  context_providers_validate
+probe: 13/13 contracts confirmed
 ```
 
 ```text
@@ -171,6 +175,7 @@ doctor: workspace=/path/to/your-project
         home=/Users/you
 plugins: 9/9 enabled  |  skills=34  agents=3  rules=1
 always_on rules budget: ~168/20000 tokens (669 B across 1 file(s))
+skills catalog budget:  ~1420/20000 shared customization tokens (5680 B across 31 model-invocable skill(s); 3 slash-only hidden)
   [global] my-plugin   enabled   lint OK
 ...
 ```
@@ -182,27 +187,27 @@ always_on rules budget: ~168/20000 tokens (669 B across 1 file(s))
 В Antigravity `1.5.17+` появился сильный встроенный валидатор (`agy plugin validate --strict`), **но для инженеров плагинов остались три реальных пробела**:
 
 1. **Офлайн-CI и инженерия репозитория:** встроенный `/plugin` создаёт голую папку в `~/.gemini/config/plugins/` без тестов, SDK хуков и CI, а на раннерах GitHub Actions нет установленного `agy`.
-2. **Runtime-слепые зоны, которые проходят `agy plugin validate --strict` и ломаются в бою** (подтверждено живыми пробами на `agy 1.5.17 – 1.6.0`):
+2. **Runtime-слепые зоны, которые проходят `agy plugin validate --strict` и ломаются в бою** (подтверждено живыми пробами на `agy 1.5.17 – 1.6.4`):
    - `agents/*.toml` тихо пропускаются (`agents: 0`) без единого предупреждения.
    - Опечатки в `tools:` внутри `agents/*.md` роняют старт субагента, а старый `grep_search` тихо выдаёт 0 инструментов поиска.
-   - `model: pro` резолвится в Helium xhigh на `1.6.0` (Hydrogen xhigh на `1.5.17`) вместо сохранения родительской сессии Neon/Carbon/Argon (`model: inherit` сохраняет).
-   - Хуки `type: "prompt"` проходят `--strict`, но не поддерживаются в рантайме (валят каждый вызов на `1.5.17` и молча пропускают все вызовы через fail-open на `1.5.25+ / 1.6.0`).
+   - `model: pro` резолвится в Helium xhigh на `1.6.0+` (Hydrogen xhigh на `1.5.17`) вместо сохранения родительской сессии Neon/Carbon/Argon (`model: inherit` сохраняет).
+   - Хуки `type: "prompt"` проходят `--strict`, но не поддерживаются в рантайме (валят каждый вызов на `1.5.17` и молча пропускают все вызовы через fail-open на `1.5.25+ / 1.6.4`).
    - `Stop`-хуки, проверяющие только `continuationActive`, могли зацикливаться на `1.5.17` (исправлено в `1.6.0`, но оставляйте защиту `continuationActive || executionNum > 0`).
    - `injectSteps: [{"toolCall": ...}]` роняет ход с кодом выхода 3.
-   - Эндпоинты `/sse` в MCP, скобки `{ts,tsx}` в `globs` и битый `auth.json` проходят `--strict` без предупреждений.
+   - Эндпоинты `/sse` в MCP, скобки `{ts,tsx}` в `globs`, битые сопутствующие манифесты (`remote_auth.json`, `binaries.json`, `policy.json`) и буквальные секреты `env` в `auth.json` проходят `--strict` без предупреждений.
 3. **Ноль глобального шума:** установка кита не вешает глобальные хуки и always-on правила на чужие проекты (`rules/plugin-authoring.md` использует `trigger: model_decision`).
 
 | Проверка | `agy plugin validate --strict` | `meta-kit lint --strict` |
 |---|:---:|:---:|
 | Работает в GitHub Actions без установленного `agy` | — | ✔ |
-| Поля манифеста, `logo`, `suggestedPrompts`, JSONC | ✔ | ✔ |
+| Поля манифеста, `logo`, `suggestedPrompts`, `contextProviders`, JSONC | ✔ | ✔ |
 | Тихо игнорируемые `agents/*.toml` | — | ✔ (`FAIL`) |
 | Опечатки в `tools:` субагента и мёртвый `grep_search` | — | ✔ (`FAIL` / `WARN`) |
 | Runtime-крэш `PromptHook` и защита цикла `Stop` (`continueStopResponse`) | — | ✔ (`FAIL` / `WARN`) |
 | Эвристика fail-open в скриптах хуков и проверка выхода путей за корень | — | ✔ (`FAIL` / `WARN`) |
-| Скобки `{a,b}` в `globs` и раздутые always-on правила | — | ✔ (`WARN`) |
+| Скобки `{a,b}` в `globs`, лимит включений `@[label](path)` и раздутые always-on правила | только порог | ✔ (`FAIL` / `WARN`) |
 | Эндпоинты `/sse`, булево `tools.*.background` и секреты в `env`/`headers` | — | ✔ (`FAIL` / `WARN`) |
-| Провайдеры `auth.json`, OAuth URL и захардкоженные секреты | — | ✔ (`FAIL` / `WARN`) |
+| Строгая схема `auth.json`, буквальные секреты в `env` и сопутствующие манифесты (`alternative_auth`, `remote_auth`, `binaries`, `policy`) | только `auth` + `alternative_auth` | ✔ (`FAIL` / `WARN`) |
 | Офлайн-проверка `marketplace.json` (`archive` + `https://` + `sha256`) | сетевой fetch | ✔ (`FAIL`) |
 | Триггеры скилла и лимит обрезки 24 КБ | только 24 КБ | ✔ (`FAIL`) |
 
@@ -211,17 +216,18 @@ always_on rules budget: ~168/20000 tokens (669 B across 1 file(s))
 Код выхода `1` при любом `FAIL`; `--strict` также падает на warnings, `--json` выдаёт отчёт для CI, `--all` проверяет все плагины в монорепозитории.
 
 <details>
-<summary><strong>Полная матрица проверок всех 11 модулей линтера (<code>scripts/lib/lint/*.mjs</code>)</strong></summary>
+<summary><strong>Полная матрица проверок всех 12 модулей линтера (<code>scripts/lib/lint/*.mjs</code>)</strong></summary>
 
 | Область | Что проверяет `meta-kit lint` |
 |---|---|
-| `plugin.json` | приоритет манифестов (`.antigravity-plugin/` > `.gemini-plugin/` > корень), строгий JSON (warn на JSONC), semver, kebab-case `name`, строка/объект `author`, `https://` URL, `logo` (файл/расширение/dot-папки), `suggestedPrompts` <= 3, warn на мёртвые ключи (`interface`, `rules`, `hooks`, `agents`, `mcpServers`) |
+| `plugin.json` | приоритет манифестов (`.antigravity-plugin/` > `.gemini-plugin/` > корень), строгий JSON (warn на JSONC), semver, kebab-case `name`, строка/объект `author`, `https://` URL, `logo` (файл/расширение/dot-папки), `suggestedPrompts` <= 3, warn на мёртвые ключи (`interface`, `rules`, `hooks`, `agents`, `mcpServers`) и валидация `extensions["com.google.antigravity"].contextProviders` (только корневой `plugin.json`, переменные команд `${PLUGIN_ROOT}`/`${PLUGIN_DATA}`, `iconUri`, `options`, `uriPatterns`) |
 | `agents/` | только Markdown (`agents/*.md`, `agents/*/agent.md`, `agents.json`); **FAIL на тихо игнорируемые `agents/*.toml`**, невалидный тир `model` (`inherit`/`flash_lite`/`flash`/`pro`), невалидную `commandExecutionPolicy` (`off`/`auto`/`eager`/`sandbox`), неизвестные `tools:`, зарезервированные имена; **warn на мёртвый `grep_search`** и legacy-алиасы |
-| `rules/` | строго заглавные `rules/AGENTS.md` / `rules/GEMINI.md` или валидный `trigger` (`always_on`/`model_decision`/`glob`/`manual`), `globs` строкой (не YAML-массив), **warn на `{a,b}`**, корневой `AGENTS.md`, лимит 24 000 Б, раздутые always-on правила (>150 строк) |
+| `rules/` | строго заглавные `rules/AGENTS.md` / `rules/GEMINI.md` или валидный `trigger` (`always_on`/`model_decision`/`glob`/`manual`), `globs` строкой (не YAML-массив), **warn на `{a,b}`**, корневой `AGENTS.md`, раскрывает локальные включения `@[label](path)` для порога предупреждения 20 КБ / лимита 24 000 байт, раздутые always-on правила (>150 строк) |
 | `skills/` | многострочный YAML (`>-`/`|`), списки с 0-отступом, `name` = папке, триггеры (пропускаются для `disable-model-invocation: true`), **лимит тела 24 000 Б**, warn на незагружаемые `workflows/*.md` и `commands/` |
 | `hooks.json` | корневой строгий JSON, именованные группы, 6 нативных событий, валидный regex матчера, целые таймауты <= 30с, **FAIL на `type: "prompt"`**, fail-open проверка скриптов, **warn на отсутствие защиты цикла в `Stop`** (литерал `"continue"` и `continueStopResponse()`), устаревшие `model_stop`/`ephemeralMessage`, крэшащий `injectSteps[].toolCall`, выход пути скрипта за корень и `PLUGIN_ROOT` в командах |
-| `mcp_config.json` | поддержка JSONC, проверка транспортов, `disabled: true` для не-`node`/`npx`, строковый `tools.<name>.background` (`"off"` / `"always"`), точная матрица `${PLUGIN_ROOT}`/`${PLUGIN_DATA}` vs `variables[]`, **warn на `/sse`**, `httpUrl`, `${env:...}` и захардкоженные секреты в `env` и `headers` |
-| `auth.json` | **слепая зона валидатора:** строгий JSON, карта `providers`, `type` (`oauth2`/`api_key`/`bearer`/`basic`), HTTPS URL и `scopes` для `oauth2`, `delivery`/`env`, поиск захардкоженных секретов |
+| `mcp_config.json` | поддержка JSONC, проверка транспортов, `disabled: true` для не-`node`/`npx`, строковый `tools.<name>.background` (`"off"` / `"always"`), лимит 64 символа и допустимых символов префикса `mcp_<plugin>_<server>_`, точная матрица `${PLUGIN_ROOT}`/`${PLUGIN_DATA}` vs `variables[]`, **warn на `/sse`**, `httpUrl`, `${env:...}` и захардкоженные секреты в `env` и `headers` |
+| `auth.json` и сопутствующие файлы | строгий паритет схемы `auth.json` `agy 1.6.4` (`oauth2`/`api_key`, предупреждение на привилегированный `ssoproxy`, `delivery` `""`/`env`, `optional` только для `api_key`, `basicAuthUsers`, `setupUrl`, проверка принадлежности домена в `identity`, отклонение неизвестных полей, голые хосты в `domains`/`additionalAllowedUnauthenticatedHTTPHosts`, безопасные `clis`, проверка плейсхолдеров и буквальных секретов), а также `alternative_auth.json`, `remote_auth.json`, `binaries.json` и `policy.json` |
+| `themes/` | плоские `themes/*.json` (`agy 1.6.0+`), лимиты 32 темы и 64 KiB, зарезервированные встроенные названия, hex-цвета seed/syntax и проверка размера/пути обоев |
 | `marketplace.json` | строгий JSON, уникальные kebab-case имена, SemVer, объект `source` с `type: "archive"`, `https://` `url` и 64-hex `sha256` |
 | `sidecars/` | `sidecars/<id>/sidecar.json` и `sidecars.json` (`command` XOR `builtin`, `restart_policy`, проверка симлинков, неизвестные поля) |
 
@@ -285,7 +291,7 @@ always_on rules budget: ~168/20000 tokens (669 B across 1 file(s))
 npm test                                               # zero-dep тесты node:test, включая паритет EN/RU и ship pre-flight
 npm run lint                                           # строгий самолинт
 npm run ship                                           # строгий pre-flight гигиены и agy validate
-npm run probe                                          # 12 быстрых валидаторных контрактов
+npm run probe                                          # 13 быстрых валидаторных контрактов
 npm run doctor                                         # локальный read-only аудит среды
 agy plugin validate --strict --json plugins/antigravity-meta-plugin-kit
 ```

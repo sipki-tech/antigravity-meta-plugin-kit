@@ -37,7 +37,7 @@ Run `create.mjs` and `lint.mjs` from this kit's install directory (`$KIT` =
      skill (see `meta-mcp`).
    - **Background daemon / scheduler / Aux Pane UI** ->
      `sidecars/<id>/sidecar.json`.
-   - **Color theme (`agy 1.6.1+`)** -> flat `themes/<id>.json` (max 32 themes, `<= 64 KiB` each, optional local wallpapers).
+   - **Color theme (`agy 1.6.0+`)** -> flat `themes/<id>.json` (max 32 themes, `<= 64 KiB` each, optional local wallpapers).
    - **Never use** `workflows/*.md`, `commands/`, or `agents/*.toml` in plugins.
 2. Scaffold the repository:
    ```bash
@@ -51,7 +51,9 @@ Run `create.mjs` and `lint.mjs` from this kit's install directory (`$KIT` =
      `version`, `description`, `logo` (`assets/logo.svg`, square >=128x128),
      `author` (string or `{name, url?, email?}`), `homepage`, `repository`
      (`https://`), `license`, `keywords`, `category`, `suggestedPrompts`
-     (max 3), `disabled`, `skills`, `extensions["com.google.antigravity"]`.
+     (max 3), `disabled`, `skills`, `extensions["com.google.antigravity"]`
+     (note: `extensions["com.google.antigravity"].contextProviders` loads ONLY
+     from root `plugin.json`, never `.antigravity-plugin/plugin.json`).
    - **Never add** `interface`, `rules`, `hooks`, `agents`, or `mcpServers` to
      `plugin.json` — they are ignored and fail `--strict`.
    - Keep `plugin.json` **strict JSON** (no comments/trailing commas — `agy

@@ -19,7 +19,7 @@
 
 <p>
   <strong>Scaffold, lint, diagnose, probe, and ship <a href="https://antigravity.google">Google Antigravity</a> plugins without hitting silent runtime traps.</strong><br />
-  Zero-dependency Node.js toolkit calibrated against live <code>agy 1.5.17 – 1.6.0</code> probes — unified CLI, modular offline CI linter, local environment doctor, fail-open hook SDK, 11 skills, 3 isolated subagents, and bilingual guides.
+  Zero-dependency Node.js toolkit calibrated against live <code>agy 1.5.17 – 1.6.4</code> probes — unified CLI, modular offline CI linter, local environment doctor, fail-open hook SDK, 11 skills, 3 isolated subagents, and bilingual guides.
 </p>
 
 <p>
@@ -143,8 +143,8 @@ All five commands live behind `scripts/meta-kit.mjs` (direct `create.mjs`, `lint
 |---|---|---|
 | `meta-kit create <name>` | Scaffold a tested, 100/100 scanner-ready plugin repo | `--minimal`, `--with-agents`, `--with-sidecar`, `--with-cli`, `--manifest-layout`, `--dir`, `--dry-run` |
 | `meta-kit lint <target>` | Offline strict lint for plugins **and** `marketplace.json` | `--strict`, `--json`, `--all` |
-| `meta-kit doctor` | Read-only audit of `~/.gemini/config/` & `.agents/` (collisions, symlinks, traps, 24 KB / 20k caps) | `--workspace <dir>`, `--home <dir>`, `--strict`, `--json` |
-| `meta-kit probe` | Verify your installed `agy` binary against 12 fast + 4 live contracts in `/tmp` | `--fast` (~2s), `--live`, `--model <id>`, `--json` |
+| `meta-kit doctor` | Read-only audit of `~/.gemini/config/` & `.agents/` (collisions, symlinks, traps, 24 KB / 20k rules & `<skills>` catalog budget, visibility, cross-source overlaps) | `--workspace <dir>`, `--home <dir>`, `--strict`, `--json` |
+| `meta-kit probe` | Verify your installed `agy` binary against 13 fast + 4 live contracts in `/tmp` | `--fast` (~2s), `--live`, `--model <id>`, `--json` |
 | `meta-kit ship [target]` | Pre-flight security/hygiene gate, external scanners (`HOL plugin-scanner`), and awesome-list PR drafts | `--strict`, `--scan`, `--catalogs`, `--draft-prs`, `--skip-agy`, `--json` |
 
 <details>
@@ -152,7 +152,7 @@ All five commands live behind `scripts/meta-kit.mjs` (direct `create.mjs`, `lint
 
 ```text
 $ meta-kit probe --fast
-agy version: 1.6.0 (builtin docs: present)
+agy version: 1.6.4 (builtin docs: present)
 CONFIRMED  baseline_clean_strict
 CONFIRMED  legacy_manifest_fields_warn
 CONFIRMED  agents_concrete_model_error_and_toml_ignored
@@ -161,8 +161,12 @@ CONFIRMED  workflows_never_loaded_warn
 CONFIRMED  hooks_session_start_and_prompt_blind_spot
 CONFIRMED  sidecar_validates
 CONFIRMED  marketplace_archive_sha256_contract
-CONFIRMED  auth_json_validator_blind_spot
-probe: 9/9 contracts confirmed
+CONFIRMED  auth_json_validates_and_companion_blind_spot
+CONFIRMED  mcp_tool_name_prefix_limits
+CONFIRMED  dot_and_pycache_marketplace_drop_warn
+CONFIRMED  themes_validate
+CONFIRMED  context_providers_validate
+probe: 13/13 contracts confirmed
 ```
 
 ```text
@@ -171,6 +175,7 @@ doctor: workspace=/path/to/your-project
         home=/Users/you
 plugins: 9/9 enabled  |  skills=34  agents=3  rules=1
 always_on rules budget: ~168/20000 tokens (669 B across 1 file(s))
+skills catalog budget:  ~1420/20000 shared customization tokens (5680 B across 31 model-invocable skill(s); 3 slash-only hidden)
   [global] my-plugin   enabled   lint OK
 ...
 ```
@@ -182,27 +187,27 @@ always_on rules budget: ~168/20000 tokens (669 B across 1 file(s))
 Antigravity `1.5.17+` ships a strong built-in validator (`agy plugin validate --strict`), **but three real gaps remain for plugin engineers**:
 
 1. **Offline CI & repo engineering:** built-in `/plugin` creates a bare folder in `~/.gemini/config/plugins/` with no tests, hook SDK, or CI, and GitHub Actions runners do not have `agy` installed.
-2. **Runtime blind spots that pass `agy plugin validate --strict` and break in production** (empirically confirmed via live `agy 1.5.17 – 1.6.0` probes):
+2. **Runtime blind spots that pass `agy plugin validate --strict` and break in production** (empirically confirmed via live `agy 1.5.17 – 1.6.4` probes):
    - `agents/*.toml` is silently skipped (`agents: 0`) with zero warnings.
    - Misspelled `tools:` in `agents/*.md` crash subagent startup, and legacy `grep_search` silently grants 0 search tools.
-   - `model: pro` resolves to Helium xhigh on `1.6.0` (Hydrogen xhigh on `1.5.17`) instead of keeping a parent's Neon/Carbon/Argon session (`model: inherit` keeps it).
-   - `type: "prompt"` hooks pass `--strict` yet remain unsupported at runtime (failing every call on `1.5.17`, and silently failing open on `1.5.25+ / 1.6.0` without enforcing).
+   - `model: pro` resolves to Helium xhigh on `1.6.0+` (Hydrogen xhigh on `1.5.17`) instead of keeping a parent's Neon/Carbon/Argon session (`model: inherit` keeps it).
+   - `type: "prompt"` hooks pass `--strict` yet remain unsupported at runtime (failing every call on `1.5.17`, and silently failing open on `1.5.25+ / 1.6.4` without enforcing).
    - `Stop` hooks checking only `continuationActive` can loop on `1.5.17` (fixed in `1.6.0`, so keep guarding with `continuationActive || executionNum > 0`).
    - `injectSteps: [{"toolCall": ...}]` crashes the turn with exit code 3.
-   - `/sse` MCP endpoints, `{ts,tsx}` brace globs, and broken `auth.json` providers pass `--strict` without warning.
+   - `/sse` MCP endpoints, `{ts,tsx}` brace globs, malformed companion manifests (`remote_auth.json`, `binaries.json`, `policy.json`), and literal `auth.json` `env` secrets pass `--strict` without warning.
 3. **Zero global noise:** installing this kit adds **zero** global hooks and **zero** always-on rules to unrelated workspaces (`rules/plugin-authoring.md` uses `trigger: model_decision`).
 
 | Check | `agy plugin validate --strict` | `meta-kit lint --strict` |
 |---|:---:|:---:|
 | Runs in GitHub Actions without `agy` installed | — | ✔ |
-| Manifest fields, `logo`, `suggestedPrompts`, JSONC | ✔ | ✔ |
+| Manifest fields, `logo`, `suggestedPrompts`, `contextProviders`, JSONC | ✔ | ✔ |
 | Silently ignored `agents/*.toml` | — | ✔ (`FAIL`) |
 | Subagent `tools:` typos & dead `grep_search` | — | ✔ (`FAIL` / `WARN`) |
 | `PromptHook` runtime crash & `Stop` loop guard (`continueStopResponse`) | — | ✔ (`FAIL` / `WARN`) |
 | Hook script fail-open heuristic & escaping path checks | — | ✔ (`FAIL` / `WARN`) |
-| Rule `globs` `{a,b}` braces & verbose always-on | — | ✔ (`WARN`) |
+| Rule `globs` `{a,b}` braces, `@[label](path)` include cap & verbose always-on | cap only | ✔ (`FAIL` / `WARN`) |
 | MCP `/sse` URLs, boolean `tools.*.background` & secrets in `env`/`headers` | — | ✔ (`FAIL` / `WARN`) |
-| `auth.json` providers, OAuth URLs & literal secrets | — | ✔ (`FAIL` / `WARN`) |
+| `auth.json` strict schema, literal `env` secrets & companion manifests (`alternative_auth`, `remote_auth`, `binaries`, `policy`) | `auth` + `alternative_auth` only | ✔ (`FAIL` / `WARN`) |
 | `marketplace.json` `archive` + `https://` + `sha256` offline check | online fetch | ✔ (`FAIL`) |
 | Skill trigger check & 24 KB truncation cap | cap only | ✔ (`FAIL`) |
 
@@ -211,17 +216,18 @@ Antigravity `1.5.17+` ships a strong built-in validator (`agy plugin validate --
 Exit `1` on any `FAIL`; pass `--strict` to fail on warnings too, `--json` for CI parsing, and `--all` for multi-plugin repositories.
 
 <details>
-<summary><strong>Full rule matrix across all 11 modular linter checks (<code>scripts/lib/lint/*.mjs</code>)</strong></summary>
+<summary><strong>Full rule matrix across all 12 modular linter checks (<code>scripts/lib/lint/*.mjs</code>)</strong></summary>
 
 | Area | What `meta-kit lint` enforces |
 |---|---|
-| `plugin.json` | manifest precedence (`.antigravity-plugin/` > `.gemini-plugin/` > root), strict JSON (warns on JSONC), semver, kebab-case `name`, string/object `author`, `https://` URLs, `logo` file/ext/dot-dir, `suggestedPrompts` <= 3, warns on dead keys (`interface`, `rules`, `hooks`, `agents`, `mcpServers`) |
+| `plugin.json` | manifest precedence (`.antigravity-plugin/` > `.gemini-plugin/` > root), strict JSON (warns on JSONC), semver, kebab-case `name`, string/object `author`, `https://` URLs, `logo` file/ext/dot-dir, `suggestedPrompts` <= 3, warns on dead keys (`interface`, `rules`, `hooks`, `agents`, `mcpServers`), and validates `extensions["com.google.antigravity"].contextProviders` (root `plugin.json` only, `${PLUGIN_ROOT}`/`${PLUGIN_DATA}` command vars, `iconUri`, `options`, `uriPatterns`) |
 | `agents/` | Markdown only (`agents/*.md`, `agents/*/agent.md`, `agents.json`); **FAILs on silently ignored `agents/*.toml`**, invalid `model` tier (`inherit`/`flash_lite`/`flash`/`pro`), invalid `commandExecutionPolicy` (`off`/`auto`/`eager`/`sandbox`), unknown `tools:` names, reserved names; **warns on dead `grep_search`** & legacy IDE aliases |
-| `rules/` | exact uppercase `rules/AGENTS.md` / `rules/GEMINI.md` or valid `trigger` (`always_on`/`model_decision`/`glob`/`manual`), `globs` string (not YAML array), **warns on `{a,b}` braces**, root `AGENTS.md`, 24,000-byte cap, verbose always-on rules (>150 lines) |
+| `rules/` | exact uppercase `rules/AGENTS.md` / `rules/GEMINI.md` or valid `trigger` (`always_on`/`model_decision`/`glob`/`manual`), `globs` string (not YAML array), **warns on `{a,b}` braces**, root `AGENTS.md`, expands local `@[label](path)` includes for the 20 KB warn / 24,000-byte cap, verbose always-on rules (>150 lines) |
 | `skills/` | multiline YAML (`>-`/`|`), 0-indent block sequences, `name` = dir, positive/negative triggers (skipped for `disable-model-invocation: true`), **24,000-byte body cap**, warns on never-loaded `workflows/*.md` and `commands/` |
 | `hooks.json` | root strict JSON, named groups, 6 native events, valid matcher regex, integer timeouts <= 30s, **FAILs on `type: "prompt"`**, fail-open script check, **warns on missing `Stop` continuation guard** (literal `"continue"` and `continueStopResponse()`), obsolete `model_stop`, deprecated `ephemeralMessage`, crashing `injectSteps[].toolCall`, escaping script paths, and `PLUGIN_ROOT` in commands |
-| `mcp_config.json` | JSONC support, transport sanity, non-`node`/`npx` commands `disabled: true`, string `tools.<name>.background` (`"off"` / `"always"`), exact `${PLUGIN_ROOT}`/`${PLUGIN_DATA}` vs `variables[]` matrix, **warns on `/sse`**, `httpUrl`, `${env:...}`, and literal secrets in `env` & `headers` |
-| `auth.json` | **validator blind spot:** strict JSON, `providers` map, `type` (`oauth2`/`api_key`/`bearer`/`basic`), `oauth2` HTTPS URLs & scopes, `delivery`/`env`, literal secret scan |
+| `mcp_config.json` | JSONC support, transport sanity, non-`node`/`npx` commands `disabled: true`, string `tools.<name>.background` (`"off"` / `"always"`), 64-char `mcp_<plugin>_<server>_` prefix & charset limits, exact `${PLUGIN_ROOT}`/`${PLUGIN_DATA}` vs `variables[]` matrix, **warns on `/sse`**, `httpUrl`, `${env:...}`, and literal secrets in `env` & `headers` |
+| `auth.json` & companions | `agy 1.6.4` strict `auth.json` parity (`oauth2`/`api_key`, privileged `ssoproxy` warn, `delivery` `""`/`env`, `optional` api_key-only, `basicAuthUsers`, `setupUrl`, `identity` domain containment, unknown-field rejection, bare-host `domains`/`additionalAllowedUnauthenticatedHTTPHosts`, safe `clis`, placeholder & literal secret checks) plus `alternative_auth.json`, `remote_auth.json`, `binaries.json`, and `policy.json` |
+| `themes/` | flat `themes/*.json` (`agy 1.6.0+`), 32-theme & 64 KiB caps, reserved built-in labels, hex color seeds/syntax, and wallpaper size/path checks |
 | `marketplace.json` | strict JSON, unique kebab-case plugin names, SemVer, object `source` with `type: "archive"`, `https://` `url`, and 64-hex `sha256` |
 | `sidecars/` | `sidecars/<id>/sidecar.json` and `sidecars.json` (`command` XOR `builtin`, `restart_policy`, escaping symlink check, unknown fields) |
 
@@ -285,7 +291,7 @@ Live probes on `agy 1.5.17 – 1.6.0` show `pro` resolves to `gemini-helium-tier
 npm test                                               # zero-dep node:test suite, incl. EN/RU parity & ship pre-flight
 npm run lint                                           # strict self-lint
 npm run ship                                           # strict pre-flight hygiene & agy validate
-npm run probe                                          # 12 fast validator contracts
+npm run probe                                          # 13 fast validator contracts
 npm run doctor                                         # local read-only environment audit
 agy plugin validate --strict --json plugins/antigravity-meta-plugin-kit
 ```

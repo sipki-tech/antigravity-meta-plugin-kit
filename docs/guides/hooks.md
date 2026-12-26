@@ -4,7 +4,7 @@ English | [Русский](hooks.ru.md)
 
 Lifecycle hooks let a plugin inspect, guard, rewrite, or annotate agent turns at
 six deterministic points in the Antigravity execution loop. Every wire contract
-and trap below was verified live on `agy 1.5.17–1.6.0`.
+and trap below was verified live on `agy 1.5.17–1.6.4`.
 
 ## Layout and `hooks.json` schema
 
@@ -100,10 +100,14 @@ the full camelCase protojson common envelope on `stdin`:
 ```
 
 `overwrite` performs a shallow top-level merge into `toolCall.args` and prefixes
-the tool result with a notice listing changed keys. Since `agy 1.5.25`,
-execution errors in user/workspace `PreToolUse` hooks fail open natively
-(organization-required hooks stay fail-closed), and since `1.5.30`, exit `0`
-with `{}` (omitting `decision`) defaults to `"allow"`.
+the tool result with a notice listing changed keys. Since `agy 1.6.2`,
+permission prompts, previews, and `agy acp` notifications display the rewritten
+tool call produced by `overwrite` rather than the original pre-hook call. Since
+`agy 1.5.25`, execution errors in user/workspace `PreToolUse` hooks fail open
+natively (organization-required hooks stay fail-closed), and since `1.5.30`,
+exit `0` with `{}` (omitting `decision`) defaults to `"allow"`. Since `1.6.2` /
+`1.6.4`, installing or enabling a plugin with hooks in `/plugin` shows a hook
+review step requiring explicit `y`/`Y` confirmation (not `Enter`).
 
 ### `PostToolUse`
 

@@ -1,9 +1,79 @@
-// Rules validation (`rules/AGENTS.md`, `rules/*.md`, `rules.json`).
-import { readdirSync, readFileSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { parseFrontmatter } from "../frontmatter.mjs";
-import { MAX_BODY_BYTES, VALID_RULE_TRIGGERS, WARN_ALWAYS_ON_LINES } from "./constants.mjs";
-import { hasExcludedBundleSegment, isDir, isFile, readRegistryEntries, resolveInside } from "./helpers.mjs";
+import {
+  MAX_BODY_BYTES,
+  VALID_RULE_TRIGGERS,
+  WARN_ALWAYS_ON_LINES,
+  WARN_BODY_BYTES,
+} from "./constants.mjs";
+import {
+  hasExcludedBundleSegment,
+  isDir,
+  isFile,
+  readRegistryEntries,
+  resolveInside,
+} from "./helpers.mjs";
+
+const MAX_INCLUDE_DEPTH = 16;
+const MAX_EXPANDED_BYTES = MAX_BODY_BYTES * 2;
+
+function realKey(p) {
+  try {
+    return realpathSync(p);
+  } catch {
+    return resolve(p);
+  }
+}
+
+export function expandRuleIncludes(
+  body,
+  filePath,
+  rootDir,
+  { visited = new Set(), budget = { bytes: Buffer.byteLength(body, "utf8"), limit: MAX_EXPANDED_BYTES } } = {},
+) {
+  const current = resolve(filePath);
+  const key = realKey(current);
+  if (visited.has(key) || visited.size >= MAX_INCLUDE_DEPTH || budget.bytes > budget.limit) {
+    return body;
+  }
+  const nextVisited = new Set(visited);
+  nextVisited.add(key);
+
+  const lines = body.split("\n");
+  let inFence = false;
+  const expanded = lines.map((line) => {
+    if (/^```/.test(line.trimStart())) {
+      inFence = !inFence;
+      return line;
+    }
+    if (inFence || budget.bytes > budget.limit) return line;
+    return line.replace(/@\[[^\]]*\]\(([^)]+)\)/g, (match, rawTarget) => {
+      if (budget.bytes > budget.limit) return match;
+      const target = String(rawTarget ?? "").trim();
+      if (!target || /^(?:https?:\/\/|mailto:)/i.test(target)) return match;
+      const absTarget = resolve(dirname(current), target);
+      const relToRoot = relative(rootDir, absTarget);
+      const checked = resolveInside(rootDir, relToRoot);
+      if (!checked.ok || !isFile(checked.path)) return match;
+      const targetKey = realKey(checked.path);
+      if (nextVisited.has(targetKey)) return match;
+      try {
+        const included = readFileSync(checked.path, "utf8");
+        budget.bytes += Buffer.byteLength(included, "utf8");
+        if (budget.bytes > budget.limit) return included;
+        return expandRuleIncludes(included, checked.path, rootDir, {
+          visited: nextVisited,
+          budget,
+        });
+      } catch {
+        return match;
+      }
+    });
+  });
+
+  return expanded.join("\n");
+}
 
 export function lintRules(dir, { ok, warn }) {
   for (const rootRule of ["AGENTS.md", "GEMINI.md"]) {
@@ -68,12 +138,20 @@ export function lintRules(dir, { ok, warn }) {
     const name = basename(file);
     const rel = relative(dir, file);
     const raw = readFileSync(file, "utf8");
-    const { data, body, bodyBytes, warnings: fmWarnings } = parseFrontmatter(raw);
+    const { data, body, warnings: fmWarnings } = parseFrontmatter(raw);
     for (const fw of fmWarnings) warn("rule frontmatter syntax", `${rel}: ${fw}`);
 
+    const effectiveBody = expandRuleIncludes(body, file, dir);
+    const effectiveBytes = Buffer.byteLength(effectiveBody, "utf8");
+
     if (name === "AGENTS.md" || name === "GEMINI.md") {
-      if (bodyBytes > MAX_BODY_BYTES) {
-        oversized.push(`${rel} (${bodyBytes} B > ${MAX_BODY_BYTES} B)`);
+      if (effectiveBytes > MAX_BODY_BYTES) {
+        oversized.push(`${rel} (${effectiveBytes} B > ${MAX_BODY_BYTES} B)`);
+      } else if (effectiveBytes > WARN_BODY_BYTES) {
+        warn(
+          "rule body approaching 24KB cap",
+          `${rel} is ${effectiveBytes} B (Antigravity truncates above ${MAX_BODY_BYTES} B)`,
+        );
       }
       const lineCount = body.trim() ? body.trim().split("\n").length : 0;
       if (lineCount > WARN_ALWAYS_ON_LINES) {
@@ -123,8 +201,13 @@ export function lintRules(dir, { ok, warn }) {
       }
     }
 
-    if (bodyBytes > MAX_BODY_BYTES) {
-      oversized.push(`${rel} (${bodyBytes} B > ${MAX_BODY_BYTES} B)`);
+    if (effectiveBytes > MAX_BODY_BYTES) {
+      oversized.push(`${rel} (${effectiveBytes} B > ${MAX_BODY_BYTES} B)`);
+    } else if (effectiveBytes > WARN_BODY_BYTES) {
+      warn(
+        "rule body approaching 24KB cap",
+        `${rel} is ${effectiveBytes} B (Antigravity truncates above ${MAX_BODY_BYTES} B)`,
+      );
     }
     if (trigger === "always_on") {
       const lineCount = body.trim() ? body.trim().split("\n").length : 0;

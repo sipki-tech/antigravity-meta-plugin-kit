@@ -12,11 +12,13 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const HELP = `usage: node ./scripts/probe.mjs [--fast] [--live] [--model <id>] [--json]
@@ -38,7 +40,7 @@ const VALID_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"
 
 const AGY_SHELL = process.platform === "win32";
 
-function agyValidate(payload, strict = true) {
+export function agyValidate(payload, strict = true) {
   const args = ["plugin", "validate", payload, "--json"];
   if (strict) args.push("--strict");
   const res = spawnSync("agy", args, {
@@ -54,7 +56,7 @@ function agyValidate(payload, strict = true) {
   return { status: res.status, parsed, stdout: res.stdout, stderr: res.stderr };
 }
 
-function runFastProbes(root) {
+export function runFastProbes(root) {
   const results = [];
   const check = (id, pass, expected, observed) => {
     results.push({ id, status: pass ? "CONFIRMED" : "DRIFT", expected, observed });
@@ -270,19 +272,50 @@ function runFastProbes(root) {
     );
   }
 
-  // 9. auth.json validator blind spot (agy --strict does not validate auth.json)
+  // 9. auth.json validates natively in agy 1.6.4 while companion manifests & env secrets remain blind spots
   {
-    const dir = join(root, "p-auth-blind-spot");
-    wf(join(dir, "plugin.json"), { name: "p-auth-blind-spot", version: "1.0.0", logo: "assets/logo.svg" });
-    wf(join(dir, "assets", "logo.svg"), VALID_SVG);
-    wf(join(dir, "auth.json"), { providers: { bad: { type: "bogus" } } });
-    const r = agyValidate(dir, true);
-    const pass = r.status === 0 && (r.parsed?.findings ?? []).length === 0;
+    const dirInvalid = join(root, "p-auth-invalid");
+    wf(join(dirInvalid, "plugin.json"), {
+      name: "p-auth-invalid",
+      version: "1.0.0",
+      logo: "assets/logo.svg",
+    });
+    wf(join(dirInvalid, "assets", "logo.svg"), VALID_SVG);
+    wf(join(dirInvalid, "auth.json"), { providers: { bad: { type: "bogus" } } });
+    const rInvalid = agyValidate(dirInvalid, true);
+
+    const dirBlind = join(root, "p-auth-blind-spot");
+    wf(join(dirBlind, "plugin.json"), {
+      name: "p-auth-blind-spot",
+      version: "1.0.0",
+      logo: "assets/logo.svg",
+    });
+    wf(join(dirBlind, "assets", "logo.svg"), VALID_SVG);
+    const synthEnvKey = ["MY", "API", "KEY"].join("_");
+    const synthEnvVal = ["sk", "live", "1234567890abcdef"].join("-");
+    wf(join(dirBlind, "auth.json"), {
+      providers: {
+        svc: {
+          type: "api_key",
+          domains: ["api.example.com"],
+          delivery: "env",
+          env: { [synthEnvKey]: synthEnvVal },
+        },
+      },
+    });
+    wf(join(dirBlind, "remote_auth.json"), { broken: true });
+    const rBlind = agyValidate(dirBlind, true);
+
+    const pass =
+      rInvalid.status !== 0 &&
+      (rInvalid.parsed?.findings ?? []).length > 0 &&
+      rBlind.status === 0 &&
+      (rBlind.parsed?.findings ?? []).length === 0;
     check(
-      "auth_json_validator_blind_spot",
+      "auth_json_validates_and_companion_blind_spot",
       pass,
-      "broken auth.json passes agy --strict (validator blind spot still active)",
-      `exit ${r.status}, findings=${JSON.stringify(r.parsed?.findings)}`,
+      "invalid auth.json fails --strict; malformed remote_auth.json + literal api_key env secret still pass --strict",
+      `invalid=exit ${rInvalid.status} (${(rInvalid.parsed?.findings ?? []).length} finding(s)); blind=exit ${rBlind.status} (${(rBlind.parsed?.findings ?? []).length} finding(s))`,
     );
   }
 
@@ -362,10 +395,68 @@ function runFastProbes(root) {
     );
   }
 
+  // 13. extensions["com.google.antigravity"].contextProviders validates only in root plugin.json (agy 1.6.4)
+  {
+    const dirValid = join(root, "p-cp-valid");
+    wf(join(dirValid, "plugin.json"), {
+      name: "p-cp-valid",
+      version: "1.0.0",
+      logo: "assets/logo.svg",
+      extensions: {
+        "com.google.antigravity": {
+          contextProviders: {
+            demo: {
+              label: "Demo Provider",
+              command: ["${PLUGIN_ROOT}/scripts/cp.mjs"],
+            },
+          },
+        },
+      },
+    });
+    wf(join(dirValid, "assets", "logo.svg"), VALID_SVG);
+    wf(join(dirValid, "scripts", "cp.mjs"), "#!/usr/bin/env node\n");
+    const rValid = agyValidate(dirValid, true);
+
+    const dirDot = join(root, "p-cp-dot");
+    wf(join(dirDot, ".antigravity-plugin", "plugin.json"), {
+      name: "p-cp-dot",
+      version: "1.0.0",
+      logo: "assets/logo.svg",
+      extensions: {
+        "com.google.antigravity": {
+          contextProviders: {
+            demo: {
+              label: "Demo Provider",
+              command: ["${PLUGIN_ROOT}/scripts/cp.mjs"],
+            },
+          },
+        },
+      },
+    });
+    wf(join(dirDot, "assets", "logo.svg"), VALID_SVG);
+    wf(join(dirDot, "scripts", "cp.mjs"), "#!/usr/bin/env node\n");
+    const rDot = agyValidate(dirDot, true);
+    const dotWarn = (rDot.parsed?.findings ?? []).some(
+      (f) => f.severity === "warning" && /context providers/i.test(f.message),
+    );
+
+    const pass =
+      rValid.status === 0 &&
+      (rValid.parsed?.findings ?? []).length === 0 &&
+      rDot.status !== 0 &&
+      dotWarn;
+    check(
+      "context_providers_validate",
+      pass,
+      "valid root contextProviders passes --strict; .antigravity-plugin/plugin.json contextProviders warns under --strict",
+      `valid=exit ${rValid.status} (${(rValid.parsed?.findings ?? []).length} finding(s)); dot=exit ${rDot.status} (warn=${dotWarn})`,
+    );
+  }
+
   return results;
 }
 
-function detectLiveModel() {
+export function detectLiveModel() {
   const res = spawnSync("agy", ["models"], {
     encoding: "utf8",
     timeout: 45000,
@@ -394,7 +485,7 @@ function detectLiveModel() {
   return "gemini-4-carbon-low";
 }
 
-function runLiveProbes(root, model) {
+export function runLiveProbes(root, model) {
   const results = [];
   const check = (id, pass, expected, observed) => {
     results.push({ id, status: pass ? "CONFIRMED" : "DRIFT", expected, observed });
@@ -422,7 +513,7 @@ function runLiveProbes(root, model) {
       },
     );
 
-  // Live 1: Stop terminationReason == NO_TOOL_CALL & SessionStart 8 fields
+  // Live 1: Stop terminationReason == NO_TOOL_CALL & SessionStart 9 fields (incl. rootConversationId)
   {
     const ws = join(root, "live-hooks");
     mkdirSync(join(ws, ".git"), { recursive: true });
@@ -634,8 +725,9 @@ Reply strictly OK without calling tools.
   return results;
 }
 
-function main() {
+export function main(argv = process.argv.slice(2)) {
   const { values } = parseArgs({
+    args: argv,
     options: {
       fast: { type: "boolean", default: false },
       live: { type: "boolean", default: false },
@@ -707,9 +799,23 @@ function main() {
   return drifted.length === 0 ? 0 : 1;
 }
 
-try {
-  process.exit(main());
-} catch (err) {
-  console.error(`probe: ${err.message}`);
-  process.exit(1);
+function isDirectExecution() {
+  if (!process.argv[1]) return false;
+  const selfPath = fileURLToPath(import.meta.url);
+  const entryPath = resolve(process.argv[1]);
+  if (selfPath === entryPath) return true;
+  try {
+    return realpathSync(selfPath) === realpathSync(entryPath);
+  } catch {
+    return false;
+  }
+}
+
+if (isDirectExecution()) {
+  try {
+    process.exit(main());
+  } catch (err) {
+    console.error(`probe: ${err.message}`);
+    process.exit(1);
+  }
 }

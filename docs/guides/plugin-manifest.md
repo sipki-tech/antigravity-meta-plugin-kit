@@ -90,7 +90,7 @@ fails on JSONC syntax. Always write strict JSON in `plugin.json` (and
 | `license`, `keywords`, `category` | SPDX string, `string[]`, non-empty category string. |
 | `disabled` | Boolean (`true` ships the plugin turned off until the user enables it). |
 | `skills` | Optional relative path or `string[]` of extra skill directories. |
-| `extensions` | Optional `extensions["com.google.antigravity"].contextProviders`. |
+| `extensions` | Optional reverse-DNS map (third-party namespaces allowed). Under `extensions["com.google.antigravity"]`, only `contextProviders` is recognized, and **`contextProviders` loads ONLY from root `plugin.json`** (ignored with a `--strict` warning in `.antigravity-plugin/plugin.json` or `.gemini-plugin/plugin.json`). Each provider defines `label` (required), `trigger` (`/^[a-z0-9_-]+$/`, unique), non-empty `command` (`${PLUGIN_ROOT}` and `${PLUGIN_DATA}` only; runs without a shell), optional `description`, `iconUri` (same rules as `logo`), `persistent`, `debounceMs` (`>= 0`), `options` (`"multi-word"` only), `uriPatterns` (regex strings), and `disabled`. |
 
 ## Dead keys that fail `--strict`
 
@@ -119,13 +119,16 @@ Antigravity discovers customizations in strict priority order (high -> low):
    `~/.agents/skills/`).
 4. **Built-in customizations** and **global declared JSON registries**.
 
-**Enablement state (`installed_version.json` is obsolete):**
-- Any folder under `~/.gemini/config/plugins/<dir>/` with a valid `plugin.json`
-  auto-loads without needing `installed_version.json`.
-- Active/disabled toggles live in `~/.gemini/config/config.json` under
-  `plugins.<dir>.enabled` — keyed by the **install directory name** (not
-  `plugin.json`'s `name`) and always overriding `"disabled": true`.
-- Deep links use `customization://<dir>`.
+- **Enablement state (`installed_version.json` is obsolete):**
+  - Any folder under `~/.gemini/config/plugins/<dir>/` with a valid `plugin.json`
+    auto-loads without needing `installed_version.json`.
+  - Active/disabled toggles live in `~/.gemini/config/config.json` under
+    `plugins.<dir>.enabled` — keyed by the **install directory name** (not
+    `plugin.json`'s `name`) and always overriding `"disabled": true`.
+  - Deep links use `customization://<dir>`.
+  - Since `agy 1.6.1+` / `1.6.2`, global skill symlinks resolve cleanly while
+    workspace plugin symlinks remain confined to the plugin root even when a
+    workspace is opened through a symlinked path.
 
 ## Sidecars (`sidecars/`)
 

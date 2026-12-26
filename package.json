@@ -1,6 +1,6 @@
 {
   "name": "@sipki-tech/antigravity-meta-plugin-kit",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Scaffold, lint, probe, audit, security-scan, and ship Google Antigravity plugins (agy 1.5.17+) — encodes official contracts, empirical runtime traps, and catalog pre-flight.",
   "private": true,
   "type": "module",
